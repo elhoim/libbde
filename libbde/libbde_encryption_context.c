@@ -643,9 +643,8 @@ int libbde_encryption_context_crypt(
 	uint8_t initialization_vector[ 16 ];
 	uint8_t sector_key_data[ 32 ];
 
-	static char *function        = "libbde_encryption_context_crypt";
-	size_t data_index            = 0;
-	size_t sector_key_data_index = 0;
+	static char *function = "libbde_encryption_context_crypt";
+	size_t data_index     = 0;
 
 	if( context == NULL )
 	{
@@ -816,20 +815,11 @@ int libbde_encryption_context_crypt(
 		if( ( context->method == LIBBDE_ENCRYPTION_METHOD_AES_128_CBC_DIFFUSER )
 		 || ( context->method == LIBBDE_ENCRYPTION_METHOD_AES_256_CBC_DIFFUSER ) )
 		{
-			sector_key_data_index = 0;
-
 			for( data_index = 0;
 			     data_index < input_data_size;
 			     data_index++ )
 			{
-				output_data[ data_index ] ^= sector_key_data[ sector_key_data_index ];
-
-				sector_key_data_index++;
-
-				if( sector_key_data_index >= 32 )
-				{
-					sector_key_data_index -= 32;
-				}
+				output_data[ data_index ] ^= sector_key_data[ data_index % 32 ];
 			}
 			if( libbde_diffuser_encrypt(
 			     output_data,
@@ -966,20 +956,11 @@ int libbde_encryption_context_crypt(
 
 				goto on_error;
 			}
-			sector_key_data_index = 0;
-
 			for( data_index = 0;
 			     data_index < input_data_size;
 			     data_index++ )
 			{
-				output_data[ data_index ] ^= sector_key_data[ sector_key_data_index ];
-
-				sector_key_data_index++;
-
-				if( sector_key_data_index >= 32 )
-				{
-					sector_key_data_index -= 32;
-				}
+				output_data[ data_index ] ^= sector_key_data[ data_index % 32 ];
 			}
 		}
 	}
