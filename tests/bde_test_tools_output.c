@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #endif
 
+#include "bde_test_function_hooks.h"
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_unused.h"
@@ -62,6 +63,24 @@ int bde_test_tools_output_initialize(
 	BDE_TEST_ASSERT_IS_NULL(
 	 "error",
 	 error );
+
+	/* Test error cases
+	 */
+	result = bdetools_output_initialize(
+	          -1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
 
 	return( 1 );
 
@@ -330,6 +349,57 @@ on_error:
 	return( 0 );
 }
 
+#if defined( BDE_TEST_FUNCTION_HOOKS )
+
+/* Tests the bdetools_output_initialize function with setvbuf failing
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_output_initialize_setvbuf_errors(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int test_number          = 0;
+
+	/* Failing to set the IO mode of stdout and of stderr
+	 */
+	for( test_number = 0;
+	     test_number < 2;
+	     test_number++ )
+	{
+		bde_test_setvbuf_attempts_before_fail = test_number;
+
+		result = bdetools_output_initialize(
+		          _IONBF,
+		          &error );
+
+		bde_test_setvbuf_attempts_before_fail = -1;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( BDE_TEST_FUNCTION_HOOKS ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -356,6 +426,14 @@ int main(
 	BDE_TEST_RUN(
 	 "bdetools_output_version_fprint",
 	 bde_test_tools_output_version_fprint );
+
+#if defined( BDE_TEST_FUNCTION_HOOKS )
+
+	BDE_TEST_RUN(
+	 "bdetools_output_initialize setvbuf errors",
+	 bde_test_tools_output_initialize_setvbuf_errors );
+
+#endif /* defined( BDE_TEST_FUNCTION_HOOKS ) */
 
 	return( EXIT_SUCCESS );
 

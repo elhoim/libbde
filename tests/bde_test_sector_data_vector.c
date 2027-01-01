@@ -35,6 +35,7 @@
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_memory.h"
+#include "bde_test_function_hooks.h"
 #include "bde_test_unused.h"
 
 #include "../libbde/libbde_definitions.h"
@@ -599,6 +600,266 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_sector_data_vector_get_sector_data_at_offset function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_sector_data_vector_get_sector_data_at_offset_memory_errors(
+     void )
+{
+	int                         *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	uint8_t                     volume_data[ 1024 ] = { 0 };
+	libbde_encryption_context_t *encryption_context = NULL;
+	libbde_io_handle_t          *io_handle          = NULL;
+	libbfio_handle_t            *file_io_handle     = NULL;
+	libbde_sector_data_t        *sector_data        = NULL;
+	libbde_sector_data_vector_t *sector_data_vector = NULL;
+	libcerror_error_t           *error              = NULL;
+	int                         counter_index       = 0;
+	int                         result              = 0;
+	int                         test_number         = 0;
+
+	result = libbde_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->version          = LIBBDE_VERSION_WINDOWS_7;
+	io_handle->bytes_per_sector = 512;
+
+	result = libbde_encryption_context_initialize(
+	          &encryption_context,
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          1024,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			result = libbde_sector_data_vector_initialize(
+			          &sector_data_vector,
+			          512,
+			          0,
+			          1024,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_sector_data_vector_get_sector_data_at_offset(
+			          sector_data_vector,
+			          io_handle,
+			          file_io_handle,
+			          encryption_context,
+			          0,
+			          &sector_data,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				sector_data = NULL;
+
+				result = libbde_sector_data_vector_free(
+				          &sector_data_vector,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			sector_data = NULL;
+
+			result = libbde_sector_data_vector_free(
+			          &sector_data_vector,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_encryption_context_free(
+	          &encryption_context,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sector_data_vector != NULL )
+	{
+		libbde_sector_data_vector_free(
+		 &sector_data_vector,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( encryption_context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &encryption_context,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( BDE_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME )
+
+/* Tests the libbde_sector_data_vector_initialize function with clock_gettime failing
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_sector_data_vector_initialize_clock_errors(
+     void )
+{
+	libbde_sector_data_vector_t *sector_data_vector = NULL;
+	libcerror_error_t *error                        = NULL;
+	int result                                      = 0;
+
+	bde_test_clock_gettime_attempts_before_fail = 0;
+
+	result = libbde_sector_data_vector_initialize(
+	          &sector_data_vector,
+	          512,
+	          0,
+	          1024,
+	          &error );
+
+	bde_test_clock_gettime_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NULL(
+	 "sector_data_vector",
+	 sector_data_vector );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( BDE_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -629,6 +890,22 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_sector_data_vector_get_sector_data_at_offset",
 	 bde_test_sector_data_vector_get_sector_data_at_offset );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_sector_data_vector_get_sector_data_at_offset with memory failures",
+	 bde_test_sector_data_vector_get_sector_data_at_offset_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( BDE_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME )
+
+	BDE_TEST_RUN(
+	 "libbde_sector_data_vector_initialize clock errors",
+	 bde_test_sector_data_vector_initialize_clock_errors );
+
+#endif /* defined( BDE_TEST_FUNCTION_HOOKS ) && defined( HAVE_CLOCK_GETTIME ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

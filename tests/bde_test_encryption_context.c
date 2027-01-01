@@ -888,6 +888,365 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_encryption_context_initialize function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_encryption_context_initialize_memory_errors(
+     void )
+{
+	int                         *fail_counters[ 2 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	libbde_encryption_context_t *context            = NULL;
+	uint16_t                    methods[ 6 ]        = {
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+		LIBBDE_ENCRYPTION_METHOD_AES_256_CBC,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC_DIFFUSER,
+		LIBBDE_ENCRYPTION_METHOD_AES_256_CBC_DIFFUSER,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_XTS,
+		LIBBDE_ENCRYPTION_METHOD_AES_256_XTS };
+	int                         method_index        = 0;
+	libcerror_error_t           *error              = NULL;
+	int                         counter_index       = 0;
+	int                         result              = 0;
+	int                         test_number         = 0;
+
+	for( method_index = 0;
+	     method_index < 6;
+	     method_index++ )
+	{
+		for( counter_index = 0;
+		     counter_index < 2;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 32;
+			     test_number++ )
+			{
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				result = libbde_encryption_context_initialize(
+				          &context,
+				          methods[ method_index ],
+				          &error );
+
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					/* The function succeeds without a failure
+					 */
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					BDE_TEST_ASSERT_IS_NULL(
+					 "error",
+					 error );
+
+					if( context != NULL )
+					{
+						libbde_encryption_context_free(
+						 &context,
+						 NULL );
+					}
+					break;
+				}
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				if( context != NULL )
+				{
+					libbde_encryption_context_free(
+					 &context,
+					 NULL );
+				}
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &context,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libbde_encryption_context set_keys and crypt functions with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_encryption_context_crypt_memory_errors(
+     void )
+{
+	uint8_t                     input_data[ 512 ]   = { 0 };
+	uint8_t                     output_data[ 512 ]  = { 0 };
+	uint8_t                     key_data[ 64 ]      = { 0 };
+	libbde_encryption_context_t *context            = NULL;
+	uint16_t                    methods[ 3 ]        = {
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC_DIFFUSER,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_XTS };
+	int                         method_index        = 0;
+	int                         mode                = 0;
+	int                         key_index           = 0;
+	libcerror_error_t           *error              = NULL;
+	int                         result              = 0;
+	int                         test_number         = 0;
+
+	/* The two halves of an XTS key must differ
+	 */
+	for( key_index = 0;
+	     key_index < 64;
+	     key_index++ )
+	{
+		key_data[ key_index ] = (uint8_t) key_index;
+	}
+	for( method_index = 0;
+	     method_index < 3;
+	     method_index++ )
+	{
+		result = libbde_encryption_context_initialize(
+		          &context,
+		          methods[ method_index ],
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbde_encryption_context_set_keys(
+		          context,
+		          key_data,
+		          64,
+		          key_data,
+		          32,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		for( mode = LIBBDE_ENCRYPTION_CRYPT_MODE_DECRYPT;
+		     mode <= LIBBDE_ENCRYPTION_CRYPT_MODE_ENCRYPT;
+		     mode++ )
+		{
+			for( test_number = 0;
+			     test_number < 8;
+			     test_number++ )
+			{
+				bde_test_memset_attempts_before_fail = test_number;
+
+				result = libbde_encryption_context_crypt(
+				          context,
+				          mode,
+				          input_data,
+				          512,
+				          output_data,
+				          512,
+				          0,
+				          &error );
+
+				if( bde_test_memset_attempts_before_fail != -1 )
+				{
+					bde_test_memset_attempts_before_fail = -1;
+
+					/* The function succeeds without a failure
+					 */
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					BDE_TEST_ASSERT_IS_NULL(
+					 "error",
+					 error );
+
+					break;
+				}
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+			}
+		}
+		result = libbde_encryption_context_free(
+		          &context,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &context,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libbde_encryption_context_set_keys function with memcpy failing
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_encryption_context_set_keys_memory_copy_errors(
+     void )
+{
+	uint8_t key_data[ 64 ]                = { 0 };
+	libbde_encryption_context_t *context = NULL;
+	libcerror_error_t *error             = NULL;
+	uint16_t methods[ 3 ]                = {
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_CBC_DIFFUSER,
+		LIBBDE_ENCRYPTION_METHOD_AES_128_XTS };
+	int key_index                        = 0;
+	int method_index                     = 0;
+	int result                           = 0;
+	int test_number                      = 0;
+
+	/* The two halves of an XTS key must differ
+	 */
+	for( key_index = 0;
+	     key_index < 64;
+	     key_index++ )
+	{
+		key_data[ key_index ] = (uint8_t) key_index;
+	}
+	for( method_index = 0;
+	     method_index < 3;
+	     method_index++ )
+	{
+		result = libbde_encryption_context_initialize(
+		          &context,
+		          methods[ method_index ],
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* Fail every copy of a key in turn
+		 */
+		for( test_number = 0;
+		     test_number < 4;
+		     test_number++ )
+		{
+			bde_test_memcpy_attempts_before_fail = test_number;
+
+			result = libbde_encryption_context_set_keys(
+			          context,
+			          key_data,
+			          64,
+			          key_data,
+			          32,
+			          &error );
+
+			bde_test_memcpy_attempts_before_fail = -1;
+
+			/* The number of keys that are copied depends on the encryption method and the crypto library
+			 */
+			if( ( test_number == 0 )
+			 || ( result != 1 ) )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+		}
+		result = libbde_encryption_context_free(
+		          &context,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &context,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -922,6 +1281,22 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_encryption_context_crypt",
 	 bde_test_encryption_context_crypt );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_encryption_context_initialize with memory failures",
+	 bde_test_encryption_context_initialize_memory_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_encryption_context_crypt with memory failures",
+	 bde_test_encryption_context_crypt_memory_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_encryption_context_set_keys with memcpy failing",
+	 bde_test_encryption_context_set_keys_memory_copy_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

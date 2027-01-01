@@ -483,6 +483,74 @@ int bde_test_eow_descriptor_read_data(
 	libcerror_error_free(
 	 &error );
 
+	/* Test error case where the header size is not supported
+	 */
+	bde_test_eow_descriptor_data1[ 8 ] = 0x39;
+
+	result = libbde_eow_descriptor_read_data(
+	          eow_descriptor,
+	          bde_test_eow_descriptor_data1,
+	          512,
+	          &error );
+
+	bde_test_eow_descriptor_data1[ 8 ] = 0x38;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error case where the number of offsets exceeds the maximum
+	 */
+	bde_test_eow_descriptor_data1[ 32 ] = 0x41;
+
+	result = libbde_eow_descriptor_read_data(
+	          eow_descriptor,
+	          bde_test_eow_descriptor_data1,
+	          512,
+	          &error );
+
+	bde_test_eow_descriptor_data1[ 32 ] = 0x06;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error case where the offsets exceed the data size
+	 */
+	result = libbde_eow_descriptor_read_data(
+	          eow_descriptor,
+	          bde_test_eow_descriptor_data1,
+	          64,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Clean up
 	 */
 	result = libbde_eow_descriptor_free(

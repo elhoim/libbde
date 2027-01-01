@@ -34,7 +34,11 @@
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_memory.h"
+#include "bde_test_rwlock.h"
 #include "bde_test_tools_synthetic_volume.h"
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+#include "../libbde/libbde_libcdata.h"
+#endif
 #include "bde_test_unused.h"
 
 #include "../bdetools/mount_file_entry.h"
@@ -1231,6 +1235,856 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the mount_file_entry_get_sub_file_entry_by_index function with memory and read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_file_entry_get_sub_file_entry_by_index_failures(
+     void )
+{
+	int *fail_counters[] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail,
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+		&bde_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_unlock_attempts_before_fail,
+#endif
+	};
+	int number_of_fail_counters = (int) ( sizeof( fail_counters ) / sizeof( int * ) );
+
+	libbde_volume_t     *bde_volume         = NULL;
+	mount_file_entry_t  *root_file_entry    = NULL;
+	mount_file_entry_t  *sub_file_entry     = NULL;
+	mount_file_system_t *file_system        = NULL;
+	libcerror_error_t   *error              = NULL;
+	int                 counter_index       = 0;
+	int                 result              = 0;
+	int                 test_number         = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_fe_f.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	result = libbde_volume_open_wide(
+	          bde_volume,
+	          L"bde_test_tools_mount_fe_f.raw",
+	          LIBBDE_OPEN_READ,
+	          &error );
+#else
+	result = libbde_volume_open(
+	          bde_volume,
+	          "bde_test_tools_mount_fe_f.raw",
+	          LIBBDE_OPEN_READ,
+	          &error );
+#endif
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_set_path_prefix(
+	          file_system,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_append_volume(
+	          file_system,
+	          bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_initialize(
+	          &root_file_entry,
+	          file_system,
+	          _SYSTEM_STRING( "" ),
+	          0,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < number_of_fail_counters;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = mount_file_entry_get_sub_file_entry_by_index(
+			          root_file_entry,
+			          0,
+			          &sub_file_entry,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				if( sub_file_entry != NULL )
+				{
+					result = mount_file_entry_free(
+					          &sub_file_entry,
+					          &error );
+
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			if( sub_file_entry != NULL )
+			{
+				result = mount_file_entry_free(
+				          &sub_file_entry,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+		}
+	}
+	result = mount_file_entry_free(
+	          &root_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_free(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_free(
+	          &bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "bde_test_tools_mount_fe_f.raw" );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+#endif
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sub_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &sub_file_entry,
+		 NULL );
+	}
+	if( root_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &root_file_entry,
+		 NULL );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	if( bde_volume != NULL )
+	{
+		libbde_volume_free(
+		 &bde_volume,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_fe_f.raw" );
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+/* Tests the mount_file_entry_get_size and mount_file_entry_get_creation_time functions with read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_file_entry_get_values_lock_errors(
+     void )
+{
+	int                 *fail_counters[ 3 ] = {
+		&bde_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_unlock_attempts_before_fail };
+	libbde_volume_t     *bde_volume         = NULL;
+	mount_file_entry_t  *root_file_entry    = NULL;
+	mount_file_entry_t  *sub_file_entry     = NULL;
+	mount_file_system_t *file_system        = NULL;
+	size64_t            size                = 0;
+	uint64_t            timestamp           = 0;
+	libcerror_error_t   *error              = NULL;
+	int                 counter_index       = 0;
+	int                 result              = 0;
+	int                 test_number         = 0;
+	int                 value_index         = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_fe_f.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	result = libbde_volume_open_wide(
+	          bde_volume,
+	          L"bde_test_tools_mount_fe_f.raw",
+	          LIBBDE_OPEN_READ,
+	          &error );
+#else
+	result = libbde_volume_open(
+	          bde_volume,
+	          "bde_test_tools_mount_fe_f.raw",
+	          LIBBDE_OPEN_READ,
+	          &error );
+#endif
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_set_path_prefix(
+	          file_system,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_append_volume(
+	          file_system,
+	          bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_initialize(
+	          &root_file_entry,
+	          file_system,
+	          _SYSTEM_STRING( "" ),
+	          0,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_get_sub_file_entry_by_index(
+	          root_file_entry,
+	          0,
+	          &sub_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* 0: size, 1: creation time
+	 */
+	for( value_index = 0;
+	     value_index < 2;
+	     value_index++ )
+	{
+		for( counter_index = 0;
+		     counter_index < 3;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 256;
+			     test_number++ )
+			{
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				if( value_index == 0 )
+				{
+					result = mount_file_entry_get_size(
+					          sub_file_entry,
+					          &size,
+					          &error );
+				}
+				else
+				{
+					result = mount_file_entry_get_creation_time(
+					          sub_file_entry,
+					          &timestamp,
+					          &error );
+				}
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					/* The function succeeds without a failure
+					 */
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					BDE_TEST_ASSERT_IS_NULL(
+					 "error",
+					 error );
+
+					break;
+				}
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+		}	}
+
+	result = mount_file_entry_free(
+	          &sub_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_free(
+	          &root_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_free(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_free(
+	          &bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "bde_test_tools_mount_fe_f.raw" );
+
+	return( 1 );
+
+on_error:
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sub_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &sub_file_entry,
+		 NULL );
+	}
+	if( root_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &root_file_entry,
+		 NULL );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	if( bde_volume != NULL )
+	{
+		libbde_volume_free(
+		 &bde_volume,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_fe_f.raw" );
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+/* Tests the mount_file_entry functions with too many volumes and failing memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_file_entry_internal_errors(
+     void )
+{
+	mount_file_entry_t  *file_entry                = NULL;
+	mount_file_entry_t  *sub_file_entry            = NULL;
+	mount_file_system_t *file_system               = NULL;
+	libcerror_error_t   *error                     = NULL;
+	int                 number_of_sub_file_entries = 0;
+	int                 result                     = 0;
+	int                 volume_index               = 0;
+	int                 volume_value               = 0;
+
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The volumes are only counted, hence the same value can be appended multiple times
+	 */
+	for( volume_index = 0;
+	     volume_index < 1000;
+	     volume_index++ )
+	{
+		result = mount_file_system_append_volume(
+		          file_system,
+		          (libbde_volume_t *) &volume_value,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = mount_file_entry_initialize(
+	          &file_entry,
+	          file_system,
+	          _SYSTEM_STRING( "" ),
+	          0,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_get_number_of_sub_file_entries(
+	          file_entry,
+	          &number_of_sub_file_entries,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_file_entry_get_sub_file_entry_by_index(
+	          file_entry,
+	          0,
+	          &sub_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NULL(
+	 "sub_file_entry",
+	 sub_file_entry );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_BDE_TEST_MEMORY )
+
+	/* The parent of a volume entry cannot be created when malloc fails
+	 */
+	result = mount_file_entry_initialize(
+	          &file_entry,
+	          file_system,
+	          _SYSTEM_STRING( "bde1" ),
+	          4,
+	          (libbde_volume_t *) &volume_value,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	bde_test_malloc_attempts_before_fail = 0;
+
+	result = mount_file_entry_get_parent_file_entry(
+	          file_entry,
+	          &sub_file_entry,
+	          &error );
+
+	bde_test_malloc_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NULL(
+	 "sub_file_entry",
+	 sub_file_entry );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) */
+
+	result = mount_file_system_free(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( sub_file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &sub_file_entry,
+		 NULL );
+	}
+	if( file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests the mount_file_entry functions with missing volumes
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_file_entry_missing_values(
+     void )
+{
+	libcdata_array_t *volumes_array    = NULL;
+	libcerror_error_t *error           = NULL;
+	mount_file_entry_t *file_entry     = NULL;
+	mount_file_entry_t *sub_file_entry = NULL;
+	mount_file_system_t *file_system   = NULL;
+	int number_of_sub_file_entries     = 0;
+	int result                         = 0;
+	int volume_value                   = 0;
+
+	result = mount_file_system_initialize(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_append_volume(
+	          file_system,
+	          (libbde_volume_t *) &volume_value,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_initialize(
+	          &file_entry,
+	          file_system,
+	          _SYSTEM_STRING( "" ),
+	          0,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The volume is missing
+	 */
+	result = libcdata_array_set_entry_by_index(
+	          file_system->volumes_array,
+	          0,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_entry_get_sub_file_entry_by_index(
+	          file_entry,
+	          0,
+	          &sub_file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The volumes array is missing
+	 */
+	volumes_array              = file_system->volumes_array;
+	file_system->volumes_array = NULL;
+
+	result = mount_file_entry_get_number_of_sub_file_entries(
+	          file_entry,
+	          &number_of_sub_file_entries,
+	          &error );
+
+	file_system->volumes_array = volumes_array;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_free(
+	          &file_system,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( file_system != NULL )
+	{
+		mount_file_system_free(
+		 &file_system,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1253,6 +2107,34 @@ int main(
 	BDE_TEST_RUN(
 	 "mount_file_entry_functions",
 	 bde_test_tools_mount_file_entry_functions );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "mount_file_entry_get_sub_file_entry_by_index_failures",
+	 bde_test_tools_mount_file_entry_get_sub_file_entry_by_index_failures );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+	BDE_TEST_RUN(
+	 "mount_file_entry_get_values_lock_errors",
+	 bde_test_tools_mount_file_entry_get_values_lock_errors );
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+	BDE_TEST_RUN(
+	 "mount_file_entry internal errors",
+	 bde_test_tools_mount_file_entry_internal_errors );
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "mount_file_entry with missing volumes",
+	 bde_test_tools_mount_file_entry_missing_values );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

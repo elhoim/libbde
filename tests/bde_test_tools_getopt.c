@@ -511,6 +511,236 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the bdetools_getopt_usage_fprint function with options that do not fit on a line
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_getopt_long_usage(
+     void )
+{
+	bdetools_option_t options[ 9 ] = {
+		{ 'a', "first_long_argument_name", "the first option" },
+		{ 'b', "second_long_argument_name", "the second option" },
+		{ 'c', "third_long_argument_name_that_is_even_longer", "the third option" },
+		{ 'd', NULL, "the fourth option" },
+		{ 'e', NULL, "the fifth option" },
+		{ 'f', "argument", "the sixth option" },
+		{ 'g', NULL, "the seventh option" },
+		{ 0, "first_long_position_argument_name_of_the_tool", "the source" },
+		{ 0, "second_long_position_argument_name_of_the_tool", "the target" } };
+
+	char output[ 4096 ];
+	system_character_t options_string[ 16 ];
+
+	FILE   *stream             = NULL;
+	size_t options_string_size = 0;
+	size_t read_count          = 0;
+	int    result              = 0;
+
+	stream = file_stream_open(
+		  "bde_test_tools_getopt_long.log",
+		  FILE_STREAM_OPEN_WRITE );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	/* The usage is wrapped when the options do not fit on a line
+	 */
+	bdetools_getopt_usage_fprint(
+	 stream,
+	 "program",
+	 "A description that is long enough to be wrapped over more than one line since it does not fit within the "
+	 "maximum line length of the usage information that is printed by the tool.",
+	 options,
+	 9 );
+
+	result = file_stream_close(
+	          stream );
+
+	stream = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	stream = file_stream_open(
+	          "bde_test_tools_getopt_long.log",
+	          FILE_STREAM_OPEN_READ );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	read_count = file_stream_read(
+	              stream,
+	              output,
+	              4095 );
+
+	output[ read_count ] = 0;
+
+	file_stream_close(
+	 stream );
+
+	stream = NULL;
+
+	remove(
+	 "bde_test_tools_getopt_long.log" );
+
+	/* The long names are printed
+	 */
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "output",
+	 narrow_string_search_string(
+	  output,
+	  "[ -c third_long_argument_name_that_is_even_longer ]",
+	  4096 ) );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "output",
+	 narrow_string_search_string(
+	  output,
+	  "[ -deg ]",
+	  4096 ) );
+
+	/* The options string is too small
+	 */
+	for( options_string_size = 1;
+	     options_string_size < 12;
+	     options_string_size++ )
+	{
+		result = bdetools_getopt_get_options_string(
+		          options,
+		          9,
+		          options_string,
+		          options_string_size );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+	}
+	result = bdetools_getopt_get_options_string(
+	          options,
+	          9,
+	          options_string,
+	          16 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		file_stream_close(
+		 stream );
+	}
+	remove(
+	 "bde_test_tools_getopt_long.log" );
+	return( 0 );
+}
+
+/* Tests the bdetools_getopt_wrapped_fprint function with a line length that is too small
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_getopt_wrapped_fprint_limits(
+     void )
+{
+	char output[ 64 ];
+
+	FILE *stream      = NULL;
+	size_t read_count = 0;
+	int result        = 0;
+
+	stream = file_stream_open(
+		  "bde_test_tools_getopt_wrap.log",
+		  FILE_STREAM_OPEN_WRITE );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	/* Nothing is printed with an invalid maximum line length, a word longer than the line
+	 * length is printed on its own line
+	 */
+	bdetools_getopt_wrapped_fprint(
+	 stream,
+	 0,
+	 0,
+	 "",
+	 "text",
+	 4 );
+
+	bdetools_getopt_wrapped_fprint(
+	 stream,
+	 8,
+	 0,
+	 "",
+	 "abcdefghijklmnop qr",
+	 19 );
+
+	result = file_stream_close(
+	          stream );
+
+	stream = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	stream = file_stream_open(
+	          "bde_test_tools_getopt_wrap.log",
+	          FILE_STREAM_OPEN_READ );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	read_count = file_stream_read(
+	              stream,
+	              output,
+	              63 );
+
+	output[ read_count ] = 0;
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "output",
+	 narrow_string_search_string(
+	  output,
+	  "abcdefg",
+	  64 ) );
+
+	BDE_TEST_ASSERT_IS_NULL(
+	 "output",
+	 narrow_string_search_string(
+	  output,
+	  "text",
+	  64 ) );
+
+	file_stream_close(
+	 stream );
+
+	remove(
+	 "bde_test_tools_getopt_wrap.log" );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		file_stream_close(
+		 stream );
+	}
+	remove(
+	 "bde_test_tools_getopt_wrap.log" );
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -537,6 +767,14 @@ int main(
 	BDE_TEST_RUN(
 	 "bdetools_getopt_usage_fprint",
 	 bde_test_tools_getopt_usage_fprint );
+
+	BDE_TEST_RUN(
+	 "bdetools_getopt_usage_fprint with long lines",
+	 bde_test_tools_getopt_long_usage );
+
+	BDE_TEST_RUN(
+	 "bdetools_getopt_wrapped_fprint limits",
+	 bde_test_tools_getopt_wrapped_fprint_limits );
 
 	return( EXIT_SUCCESS );
 

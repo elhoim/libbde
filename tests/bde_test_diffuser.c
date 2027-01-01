@@ -31,6 +31,7 @@
 #include "bde_test_libbde.h"
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
+#include "bde_test_memory.h"
 #include "bde_test_unused.h"
 
 #include "../libbde/libbde_diffuser.h"
@@ -183,6 +184,490 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_diffuser_decrypt function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_diffuser_decrypt_memory_errors(
+     void )
+{
+	int               *fail_counters[ 3 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	uint8_t           data[ 32 ]          = { 0 };
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 3;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_diffuser_decrypt(
+			          data,
+			          32,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memcpy_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the libbde_diffuser_encrypt function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_diffuser_encrypt_memory_errors(
+     void )
+{
+	int               *fail_counters[ 3 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	uint8_t           data[ 32 ]          = { 0 };
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 3;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_diffuser_encrypt(
+			          data,
+			          32,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memcpy_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* Tests the error cases of the libbde_diffuser functions
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_diffuser_internal_errors(
+     void )
+{
+	uint32_t          values[ 8 ] = { 0 };
+	uint8_t           data[ 8 ]   = { 0 };
+	libcerror_error_t *error      = NULL;
+	int               result      = 0;
+
+	result = libbde_diffuser_a_decrypt(
+	          NULL,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_a_decrypt(
+	          values,
+	          7,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_a_decrypt(
+	          values,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_decrypt(
+	          NULL,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_decrypt(
+	          values,
+	          7,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_decrypt(
+	          values,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_a_encrypt(
+	          NULL,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_a_encrypt(
+	          values,
+	          7,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_a_encrypt(
+	          values,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_encrypt(
+	          NULL,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_encrypt(
+	          values,
+	          7,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_b_encrypt(
+	          values,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_decrypt(
+	          data,
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_decrypt(
+	          data,
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_decrypt(
+	          data,
+	          4,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_encrypt(
+	          data,
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_encrypt(
+	          data,
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_diffuser_encrypt(
+	          data,
+	          4,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -209,6 +694,22 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_diffuser_encrypt",
 	 bde_test_diffuser_encrypt );
+
+	BDE_TEST_RUN(
+	 "libbde_diffuser error cases",
+	 bde_test_diffuser_internal_errors );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_diffuser_decrypt with memory failures",
+	 bde_test_diffuser_decrypt_memory_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_diffuser_encrypt with memory failures",
+	 bde_test_diffuser_encrypt_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

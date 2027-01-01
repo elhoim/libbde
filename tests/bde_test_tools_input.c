@@ -42,6 +42,7 @@
 #include <unistd.h>
 #endif
 
+#include "bde_test_function_hooks.h"
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_memory.h"
@@ -455,6 +456,226 @@ on_error:
 	return( 0 );
 }
 
+#if !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H )
+
+/* Tests the bdetools_prompt_for_password function with end of input and with tcsetattr failing
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_input_prompt_for_password_terminal(
+     void )
+{
+	system_character_t password[ 64 ];
+
+	struct termios slave_termios;
+
+	FILE *output_stream      = NULL;
+	libcerror_error_t *error = NULL;
+	char *slave_name         = NULL;
+	int master_fd            = -1;
+	int result               = 0;
+	int saved_stdin          = -1;
+	int slave_fd             = -1;
+
+#if defined( BDE_TEST_FUNCTION_HOOKS )
+	int test_number          = 0;
+#endif
+
+	saved_stdin = dup(
+	               STDIN_FILENO );
+
+	BDE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "saved_stdin",
+	 saved_stdin,
+	 -1 );
+
+	output_stream = file_stream_open(
+	                 "bde_test_tools_input_terminal.log",
+	                 FILE_STREAM_OPEN_WRITE );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "output_stream",
+	 output_stream );
+
+	master_fd = posix_openpt(
+	             O_RDWR | O_NOCTTY );
+
+	if( ( master_fd != -1 )
+	 && ( grantpt( master_fd ) == 0 )
+	 && ( unlockpt( master_fd ) == 0 ) )
+	{
+		slave_name = ptsname(
+		              master_fd );
+
+		if( slave_name != NULL )
+		{
+			slave_fd = open(
+			            slave_name,
+			            O_RDWR | O_NOCTTY );
+		}
+	}
+	if( slave_fd != -1 )
+	{
+		result = tcgetattr(
+		          slave_fd,
+		          &slave_termios );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		/* A read returns end of input immediately if there is no data
+		 */
+		slave_termios.c_lflag      &= ~( ECHO | ICANON );
+		slave_termios.c_cc[ VMIN ]  = 0;
+		slave_termios.c_cc[ VTIME ] = 0;
+
+		result = tcsetattr(
+		          slave_fd,
+		          TCSANOW,
+		          &slave_termios );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		result = dup2(
+		          slave_fd,
+		          STDIN_FILENO );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 STDIN_FILENO );
+
+		/* Discard input that stdio could have buffered before
+		 */
+		while( getchar() != EOF )
+		{
+		}
+		clearerr(
+		 stdin );
+
+		result = bdetools_prompt_for_password(
+		          output_stream,
+		          _SYSTEM_STRING( "Password" ),
+		          password,
+		          64,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "password[ 0 ]",
+		 (int) password[ 0 ],
+		 0 );
+
+#if defined( BDE_TEST_FUNCTION_HOOKS )
+
+		/* The echo cannot be turned off or restored
+		 */
+		for( test_number = 0;
+		     test_number < 2;
+		     test_number++ )
+		{
+			clearerr(
+			 stdin );
+
+			bde_test_tcsetattr_attempts_before_fail = test_number;
+
+			result = bdetools_prompt_for_password(
+			          output_stream,
+			          _SYSTEM_STRING( "Password" ),
+			          password,
+			          64,
+			          &error );
+
+			bde_test_tcsetattr_attempts_before_fail = -1;
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+#endif /* defined( BDE_TEST_FUNCTION_HOOKS ) */
+
+		result = dup2(
+		          saved_stdin,
+		          STDIN_FILENO );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 STDIN_FILENO );
+
+		close(
+		 slave_fd );
+
+		slave_fd = -1;
+	}
+	if( master_fd != -1 )
+	{
+		close(
+		 master_fd );
+	}
+	close(
+	 saved_stdin );
+
+	file_stream_close(
+	 output_stream );
+
+	remove(
+	 "bde_test_tools_input_terminal.log" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( saved_stdin != -1 )
+	{
+		dup2(
+		 saved_stdin,
+		 STDIN_FILENO );
+		close(
+		 saved_stdin );
+	}
+	if( slave_fd != -1 )
+	{
+		close(
+		 slave_fd );
+	}
+	if( master_fd != -1 )
+	{
+		close(
+		 master_fd );
+	}
+	if( output_stream != NULL )
+	{
+		file_stream_close(
+		 output_stream );
+	}
+	remove(
+	 "bde_test_tools_input_terminal.log" );
+	return( 0 );
+}
+
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -473,6 +694,14 @@ int main(
 	BDE_TEST_RUN(
 	 "bdetools_prompt_for_password",
 	 bde_test_tools_input_prompt_for_password );
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H )
+
+	BDE_TEST_RUN(
+	 "bdetools_prompt_for_password terminal errors",
+	 bde_test_tools_input_prompt_for_password_terminal );
+
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H ) */
 
 	return( EXIT_SUCCESS );
 

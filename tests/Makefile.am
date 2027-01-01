@@ -21,6 +21,7 @@ AM_CPPFLAGS = \
 	@LIBHMAC_CPPFLAGS@ \
 	@LIBCAES_CPPFLAGS@ \
 	@PTHREAD_CPPFLAGS@ \
+	@LIBFUSE_CPPFLAGS@ \
 	@LIBBDE_DLL_IMPORT@
 
 BUILT_SOURCES = package.m4
@@ -65,12 +66,15 @@ check_PROGRAMS = \
 	bde_test_sector_range \
 	bde_test_stretch_key \
 	bde_test_support \
+	bde_test_tools_bdeinfo \
+	bde_test_tools_bdemount \
 	bde_test_tools_byte_size_string \
 	bde_test_tools_getopt \
 	bde_test_tools_info_handle \
 	bde_test_tools_input \
 	bde_test_tools_mount_file_entry \
 	bde_test_tools_mount_file_system \
+	bde_test_tools_mount_fuse \
 	bde_test_tools_mount_handle \
 	bde_test_tools_output \
 	bde_test_tools_signal \
@@ -117,11 +121,13 @@ bde_test_diffuser_SOURCES = \
 	bde_test_libbde.h \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
+	bde_test_memory.c bde_test_memory.h \
 	bde_test_unused.h
 
 bde_test_diffuser_LDADD = \
 	../libbde/libbde.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@
 
 bde_test_encryption_context_SOURCES = \
 	bde_test_encryption_context.c \
@@ -403,12 +409,14 @@ bde_test_recovery_SOURCES = \
 	bde_test_libbde.h \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
+	bde_test_memory.c bde_test_memory.h \
 	bde_test_recovery.c \
 	bde_test_unused.h
 
 bde_test_recovery_LDADD = \
 	../libbde/libbde.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@
 
 bde_test_sector_data_SOURCES = \
 	bde_test_functions.c bde_test_functions.h \
@@ -433,6 +441,7 @@ bde_test_sector_data_LDADD = \
 	@LIBCERROR_LIBADD@
 
 bde_test_sector_data_vector_SOURCES = \
+	bde_test_function_hooks.c bde_test_function_hooks.h \
 	bde_test_functions.c bde_test_functions.h \
 	bde_test_libbde.h \
 	bde_test_libbfio.h \
@@ -452,7 +461,8 @@ bde_test_sector_data_vector_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
 	@LIBCDATA_LIBADD@ \
 	../libbde/libbde.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@
 
 bde_test_sector_range_SOURCES = \
 	bde_test_libbde.h \
@@ -504,6 +514,81 @@ bde_test_support_LDADD = \
 	../libbde/libbde.la \
 	@LIBCERROR_LIBADD@
 
+bde_test_tools_bdeinfo_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=bde_test_tools_bdeinfo_main \
+	-Dwmain=bde_test_tools_bdeinfo_main
+
+bde_test_tools_bdeinfo_SOURCES = \
+	../bdetools/bdeinfo.c \
+	../bdetools/bdetools_getopt.c ../bdetools/bdetools_getopt.h \
+	../bdetools/bdetools_input.c ../bdetools/bdetools_input.h \
+	../bdetools/bdetools_output.c ../bdetools/bdetools_output.h \
+	../bdetools/bdetools_signal.c ../bdetools/bdetools_signal.h \
+	../bdetools/byte_size_string.c ../bdetools/byte_size_string.h \
+	../bdetools/info_handle.c ../bdetools/info_handle.h \
+	bde_test_libbde.h \
+	bde_test_libcerror.h \
+	bde_test_macros.h \
+	bde_test_memory.c bde_test_memory.h \
+	bde_test_tools_bdeinfo.c \
+	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
+	bde_test_unused.h
+
+bde_test_tools_bdeinfo_LDADD = \
+	@LIBFGUID_LIBADD@ \
+	@LIBFDATETIME_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libbde/libbde.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@ \
+	@LIBINTL@
+
+bde_test_tools_bdemount_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=bde_test_tools_bdemount_main \
+	-Dwmain=bde_test_tools_bdemount_main
+
+bde_test_tools_bdemount_SOURCES = \
+	../bdetools/bdemount.c \
+	../bdetools/bdetools_getopt.c ../bdetools/bdetools_getopt.h \
+	../bdetools/bdetools_input.c ../bdetools/bdetools_input.h \
+	../bdetools/bdetools_output.c ../bdetools/bdetools_output.h \
+	../bdetools/bdetools_signal.c ../bdetools/bdetools_signal.h \
+	../bdetools/mount_file_entry.c ../bdetools/mount_file_entry.h \
+	../bdetools/mount_file_system.c ../bdetools/mount_file_system.h \
+	../bdetools/mount_fuse.c ../bdetools/mount_fuse.h \
+	../bdetools/mount_handle.c ../bdetools/mount_handle.h \
+	bde_test_libbde.h \
+	bde_test_libcerror.h \
+	bde_test_macros.h \
+	bde_test_memory.c bde_test_memory.h \
+	bde_test_tools_bdemount.c \
+	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
+	bde_test_unused.h
+
+bde_test_tools_bdemount_LDADD = \
+	@LIBFUSE_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libbde/libbde.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@ \
+	@LIBINTL@
+
 bde_test_tools_byte_size_string_SOURCES = \
 	../bdetools/byte_size_string.c ../bdetools/byte_size_string.h \
 	bde_test_libcerror.h \
@@ -534,6 +619,7 @@ bde_test_tools_info_handle_SOURCES = \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
 	bde_test_memory.c bde_test_memory.h \
+	bde_test_rwlock.c bde_test_rwlock.h \
 	bde_test_tools_info_handle.c \
 	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
 	bde_test_unused.h
@@ -555,6 +641,7 @@ bde_test_tools_info_handle_LDADD = \
 
 bde_test_tools_input_SOURCES = \
 	../bdetools/bdetools_input.c ../bdetools/bdetools_input.h \
+	bde_test_function_hooks.c bde_test_function_hooks.h \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
 	bde_test_memory.c bde_test_memory.h \
@@ -573,6 +660,7 @@ bde_test_tools_mount_file_entry_SOURCES = \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
 	bde_test_memory.c bde_test_memory.h \
+	bde_test_rwlock.c bde_test_rwlock.h \
 	bde_test_tools_mount_file_entry.c \
 	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
 	bde_test_unused.h
@@ -598,6 +686,35 @@ bde_test_tools_mount_file_system_LDADD = \
 	@LIBCERROR_LIBADD@ \
 	@LIBDL_LIBADD@
 
+bde_test_tools_mount_fuse_SOURCES = \
+	../bdetools/bdetools_input.c ../bdetools/bdetools_input.h \
+	../bdetools/mount_file_entry.c ../bdetools/mount_file_entry.h \
+	../bdetools/mount_file_system.c ../bdetools/mount_file_system.h \
+	../bdetools/mount_fuse.c ../bdetools/mount_fuse.h \
+	../bdetools/mount_handle.c ../bdetools/mount_handle.h \
+	bde_test_libbde.h \
+	bde_test_libcerror.h \
+	bde_test_macros.h \
+	bde_test_memory.c bde_test_memory.h \
+	bde_test_rwlock.c bde_test_rwlock.h \
+	bde_test_tools_mount_fuse.c \
+	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
+	bde_test_unused.h
+
+bde_test_tools_mount_fuse_LDADD = \
+	@LIBFUSE_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libbde/libbde.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBDL_LIBADD@
+
 bde_test_tools_mount_handle_SOURCES = \
 	../bdetools/bdetools_input.c ../bdetools/bdetools_input.h \
 	../bdetools/mount_file_entry.c ../bdetools/mount_file_entry.h \
@@ -607,6 +724,7 @@ bde_test_tools_mount_handle_SOURCES = \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
 	bde_test_memory.c bde_test_memory.h \
+	bde_test_rwlock.c bde_test_rwlock.h \
 	bde_test_tools_mount_handle.c \
 	bde_test_tools_synthetic_volume.c bde_test_tools_synthetic_volume.h \
 	bde_test_unused.h
@@ -626,6 +744,7 @@ bde_test_tools_mount_handle_LDADD = \
 
 bde_test_tools_output_SOURCES = \
 	../bdetools/bdetools_output.c ../bdetools/bdetools_output.h \
+	bde_test_function_hooks.c bde_test_function_hooks.h \
 	bde_test_libcerror.h \
 	bde_test_macros.h \
 	bde_test_tools_output.c \
@@ -634,7 +753,8 @@ bde_test_tools_output_SOURCES = \
 bde_test_tools_output_LDADD = \
 	../libbde/libbde.la \
 	@LIBCERROR_LIBADD@ \
-	@LIBINTL@
+	@LIBINTL@ \
+	@LIBDL_LIBADD@
 
 bde_test_tools_signal_SOURCES = \
 	../bdetools/bdetools_signal.c ../bdetools/bdetools_signal.h \
@@ -660,6 +780,7 @@ bde_test_volume_SOURCES = \
 	bde_test_libuna.h \
 	bde_test_macros.h \
 	bde_test_memory.c bde_test_memory.h \
+	bde_test_rwlock.c bde_test_rwlock.h \
 	bde_test_unused.h \
 	bde_test_volume.c
 

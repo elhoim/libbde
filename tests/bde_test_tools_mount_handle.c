@@ -31,15 +31,38 @@
 #include <stdlib.h>
 #endif
 
+#if defined( HAVE_FCNTL_H )
+#include <fcntl.h>
+#endif
+
+#if defined( HAVE_TERMIOS_H )
+#include <termios.h>
+#endif
+
+#if defined( HAVE_UNISTD_H )
+#include <unistd.h>
+#endif
+
 #include "bde_test_libbde.h"
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_memory.h"
+#include "bde_test_rwlock.h"
 #include "bde_test_tools_synthetic_volume.h"
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+#include "../libbde/libbde_volume.h"
+#endif
 #include "bde_test_unused.h"
 
 #include "../bdetools/mount_file_entry.h"
 #include "../bdetools/mount_handle.h"
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H )
+extern int posix_openpt( int flags );
+extern int grantpt( int fd );
+extern int unlockpt( int fd );
+extern char *ptsname( int fd );
+#endif
 
 /* Tests the mount_handle_system_string_copy_from_64_bit_in_decimal function
  * Returns 1 if successful or 0 if not
@@ -1189,6 +1212,1611 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the mount_handle_open function with memory and read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_open_failures(
+     void )
+{
+	int *fail_counters[] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail,
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+		&bde_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_unlock_attempts_before_fail,
+#endif
+	};
+	int number_of_fail_counters = (int) ( sizeof( fail_counters ) / sizeof( int * ) );
+
+	mount_handle_t    *mount_handle       = NULL;
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_f.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < number_of_fail_counters;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			result = mount_handle_initialize(
+			          &mount_handle,
+			          1,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_path_prefix(
+			          mount_handle,
+			          _SYSTEM_STRING( "/bde" ),
+			          5,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = mount_handle_open(
+			          mount_handle,
+			          _SYSTEM_STRING( "bde_test_tools_mount_f.raw" ),
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				result = mount_handle_free(
+				          &mount_handle,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			result = mount_handle_free(
+			          &mount_handle,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	remove(
+	 "bde_test_tools_mount_f.raw" );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+#endif
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_f.raw" );
+	return( 0 );
+}
+
+/* Tests the mount_handle_get_file_entry_by_path function with memory and read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_get_file_entry_by_path_failures(
+     void )
+{
+	int *fail_counters[] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail,
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+		&bde_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_unlock_attempts_before_fail,
+#endif
+	};
+	int number_of_fail_counters = (int) ( sizeof( fail_counters ) / sizeof( int * ) );
+
+	mount_handle_t     *mount_handle       = NULL;
+	mount_file_entry_t *file_entry         = NULL;
+	libcerror_error_t  *error              = NULL;
+	int                counter_index       = 0;
+	int                result              = 0;
+	int                test_number         = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_f.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_f.raw" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < number_of_fail_counters;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = mount_handle_get_file_entry_by_path(
+			          mount_handle,
+			          _SYSTEM_STRING( "/bde1" ),
+			          &file_entry,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				if( file_entry != NULL )
+				{
+					result = mount_file_entry_free(
+					          &file_entry,
+					          &error );
+
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			if( file_entry != NULL )
+			{
+				result = mount_file_entry_free(
+				          &file_entry,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+		}
+	}
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "bde_test_tools_mount_f.raw" );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+#endif
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_entry != NULL )
+	{
+		mount_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_f.raw" );
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H )
+
+/* Opens a mount_handle with stdout and stderr redirected to /dev/null, since the tool prints to them
+ * Returns the result of mount_handle_open or -2 if the output cannot be redirected
+ */
+int bde_test_tools_mount_handle_open_quietly(
+     mount_handle_t *mount_handle,
+     const system_character_t *filename,
+     libcerror_error_t **error )
+{
+	int null_fd      = -1;
+	int result       = -2;
+	int saved_stderr = -1;
+	int saved_stdout = -1;
+
+	fflush(
+	 stdout );
+	fflush(
+	 stderr );
+
+	null_fd = open(
+	           "/dev/null",
+	           O_WRONLY );
+
+	saved_stdout = dup(
+	                STDOUT_FILENO );
+
+	saved_stderr = dup(
+	                STDERR_FILENO );
+
+	if( ( null_fd != -1 )
+	 && ( saved_stdout != -1 )
+	 && ( saved_stderr != -1 )
+	 && ( dup2(
+	       null_fd,
+	       STDOUT_FILENO ) != -1 )
+	 && ( dup2(
+	       null_fd,
+	       STDERR_FILENO ) != -1 ) )
+	{
+		result = mount_handle_open(
+		          mount_handle,
+		          filename,
+		          error );
+
+		fflush(
+		 stdout );
+		fflush(
+		 stderr );
+	}
+	if( saved_stdout != -1 )
+	{
+		dup2(
+		 saved_stdout,
+		 STDOUT_FILENO );
+		close(
+		 saved_stdout );
+	}
+	if( saved_stderr != -1 )
+	{
+		dup2(
+		 saved_stderr,
+		 STDERR_FILENO );
+		close(
+		 saved_stderr );
+	}
+	if( null_fd != -1 )
+	{
+		close(
+		 null_fd );
+	}
+	return( result );
+}
+
+/* Tests the mount_handle_open function of a locked volume, which prompts for a password
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_open_password_prompt(
+     void )
+{
+	struct termios slave_termios;
+
+	mount_handle_t    *mount_handle = NULL;
+	libcerror_error_t *error        = NULL;
+	char              *slave_name   = NULL;
+	ssize_t           write_count   = 0;
+	int               master_fd     = -1;
+	int               null_fd       = -1;
+	int               result        = 0;
+	int               saved_stdin   = -1;
+	int               slave_fd      = -1;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int not_triggered              = 0;
+	int test_number                = 0;
+#endif
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+	          0,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	saved_stdin = dup(
+	               STDIN_FILENO );
+
+	BDE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "saved_stdin",
+	 saved_stdin,
+	 -1 );
+
+	/* The password cannot be retrieved if stdin is not a terminal
+	 */
+	null_fd = open(
+	           "/dev/null",
+	           O_RDONLY );
+
+	BDE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "null_fd",
+	 null_fd,
+	 -1 );
+
+	result = dup2(
+	          null_fd,
+	          STDIN_FILENO );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 STDIN_FILENO );
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_tools_mount_handle_open_quietly(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Provide the password via a pseudo-terminal
+	 */
+	master_fd = posix_openpt(
+	             O_RDWR | O_NOCTTY );
+
+	if( ( master_fd != -1 )
+	 && ( grantpt( master_fd ) == 0 )
+	 && ( unlockpt( master_fd ) == 0 ) )
+	{
+		slave_name = ptsname(
+		              master_fd );
+
+		if( slave_name != NULL )
+		{
+			slave_fd = open(
+			            slave_name,
+			            O_RDWR | O_NOCTTY );
+		}
+	}
+	if( slave_fd != -1 )
+	{
+		result = tcgetattr(
+		          slave_fd,
+		          &slave_termios );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		slave_termios.c_lflag      &= ~( ECHO | ICANON );
+		slave_termios.c_cc[ VMIN ]  = 1;
+		slave_termios.c_cc[ VTIME ] = 0;
+
+		result = tcsetattr(
+		          slave_fd,
+		          TCSANOW,
+		          &slave_termios );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		result = dup2(
+		          slave_fd,
+		          STDIN_FILENO );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 STDIN_FILENO );
+
+		/* An empty password is ignored, the volume remains locked
+		 */
+		clearerr(
+		 stdin );
+
+		write_count = write(
+		               master_fd,
+		               "\n",
+		               1 );
+
+		BDE_TEST_ASSERT_EQUAL_SSIZE(
+		 "write_count",
+		 write_count,
+		 (ssize_t) 1 );
+
+		result = mount_handle_initialize(
+		          &mount_handle,
+		          0,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = bde_test_tools_mount_handle_open_quietly(
+		          mount_handle,
+		          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = mount_handle_free(
+		          &mount_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* Unlocking fails since the volume has no password protector
+		 */
+		clearerr(
+		 stdin );
+
+		write_count = write(
+		               master_fd,
+		               "password\n",
+		               9 );
+
+		BDE_TEST_ASSERT_EQUAL_SSIZE(
+		 "write_count",
+		 write_count,
+		 (ssize_t) 9 );
+
+		result = mount_handle_initialize(
+		          &mount_handle,
+		          0,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = bde_test_tools_mount_handle_open_quietly(
+		          mount_handle,
+		          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = mount_handle_free(
+		          &mount_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+		/* The second write lock is that of setting the password
+		 */
+		write_count = write(
+		               master_fd,
+		               "password\n",
+		               9 );
+
+		BDE_TEST_ASSERT_EQUAL_SSIZE(
+		 "write_count",
+		 write_count,
+		 (ssize_t) 9 );
+
+		clearerr(
+		 stdin );
+
+		result = mount_handle_initialize(
+		          &mount_handle,
+		          0,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = mount_handle_set_path_prefix(
+		          mount_handle,
+		          _SYSTEM_STRING( "/bde" ),
+		          5,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		bde_test_pthread_rwlock_wrlock_attempts_before_fail = 1;
+
+		result = bde_test_tools_mount_handle_open_quietly(
+		          mount_handle,
+		          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+		          &error );
+
+		bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = mount_handle_free(
+		          &mount_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+		/* Every memset fails once, up to the last one. The volume cannot be unlocked either way
+		 */
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			write_count = write(
+			               master_fd,
+			               "password\n",
+			               9 );
+
+			BDE_TEST_ASSERT_EQUAL_SSIZE(
+			 "write_count",
+			 write_count,
+			 (ssize_t) 9 );
+
+			clearerr(
+			 stdin );
+
+			result = mount_handle_initialize(
+			          &mount_handle,
+			          0,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_path_prefix(
+			          mount_handle,
+			          _SYSTEM_STRING( "/bde" ),
+			          5,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			bde_test_memset_attempts_before_fail = test_number;
+
+			result = bde_test_tools_mount_handle_open_quietly(
+			          mount_handle,
+			          _SYSTEM_STRING( "bde_test_tools_mount_p.raw" ),
+			          &error );
+
+			not_triggered = ( bde_test_memset_attempts_before_fail != -1 );
+
+			bde_test_memset_attempts_before_fail = -1;
+
+			/* The password can remain in the input if the prompt was not reached
+			 */
+			tcflush(
+			 slave_fd,
+			 TCIFLUSH );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			result = mount_handle_free(
+			          &mount_handle,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			if( not_triggered != 0 )
+			{
+				break;
+			}
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 256 );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+		close(
+		 slave_fd );
+
+		slave_fd = -1;
+	}
+	if( master_fd != -1 )
+	{
+		close(
+		 master_fd );
+
+		master_fd = -1;
+	}
+	result = dup2(
+	          saved_stdin,
+	          STDIN_FILENO );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 STDIN_FILENO );
+
+	close(
+	 saved_stdin );
+	close(
+	 null_fd );
+
+	remove(
+	 "bde_test_tools_mount_p.raw" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	if( saved_stdin != -1 )
+	{
+		dup2(
+		 saved_stdin,
+		 STDIN_FILENO );
+		close(
+		 saved_stdin );
+	}
+	if( slave_fd != -1 )
+	{
+		close(
+		 slave_fd );
+	}
+	if( master_fd != -1 )
+	{
+		close(
+		 master_fd );
+	}
+	if( null_fd != -1 )
+	{
+		close(
+		 null_fd );
+	}
+	remove(
+	 "bde_test_tools_mount_p.raw" );
+
+	return( 0 );
+}
+
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H ) */
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the mount_handle_set_keys function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_set_keys_memory_errors(
+     void )
+{
+	int               *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	mount_handle_t    *mount_handle       = NULL;
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			result = mount_handle_initialize(
+			          &mount_handle,
+			          1,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_path_prefix(
+			          mount_handle,
+			          _SYSTEM_STRING( "/bde" ),
+			          5,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = mount_handle_set_keys(
+			          mount_handle,
+			          _SYSTEM_STRING( "00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100" ),
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				result = mount_handle_free(
+				          &mount_handle,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			result = mount_handle_free(
+			          &mount_handle,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+/* Tests the mount_handle_open function with credentials with read/write lock functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_open_with_credentials_lock_errors(
+     void )
+{
+	int               *fail_counters[ 3 ] = {
+		&bde_test_pthread_rwlock_rdlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_wrlock_attempts_before_fail,
+		&bde_test_pthread_rwlock_unlock_attempts_before_fail };
+	mount_handle_t    *mount_handle       = NULL;
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_c.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < 3;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			result = mount_handle_initialize(
+			          &mount_handle,
+			          1,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_path_prefix(
+			          mount_handle,
+			          _SYSTEM_STRING( "/bde" ),
+			          5,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_keys(
+			          mount_handle,
+			          _SYSTEM_STRING( "00112233445566778899aabbccddeeff:ffeeddccbbaa99887766554433221100" ),
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_password(
+			          mount_handle,
+			          _SYSTEM_STRING( "password" ),
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = mount_handle_set_recovery_password(
+			          mount_handle,
+			          _SYSTEM_STRING( "000011-000022-000033-000044-000055-000066-000077-000088" ),
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = mount_handle_open(
+			          mount_handle,
+			          _SYSTEM_STRING( "bde_test_tools_mount_c.raw" ),
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				result = mount_handle_free(
+				          &mount_handle,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			/* Not every failure is fatal, some are ignored by the function or a library it uses
+			 */
+			if( result != 1 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = mount_handle_free(
+			          &mount_handle,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	remove(
+	 "bde_test_tools_mount_c.raw" );
+
+	return( 1 );
+
+on_error:
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_c.raw" );
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+/* Tests the mount_handle_open function with invalid keys and volume offset
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_open_invalid_values(
+     void )
+{
+	mount_handle_t    *mount_handle = NULL;
+	libcerror_error_t *error        = NULL;
+	int               result        = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_c.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          1,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The full volume encryption key and tweak key differ in size
+	 */
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_keys(
+	          mount_handle,
+	          _SYSTEM_STRING( "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff:00112233445566778899aabbccddeeff" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_c.raw" ),
+	          &error );BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The volume offset is negative
+	 */
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	mount_handle->volume_offset = -1;
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_c.raw" ),
+	          &error );BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "bde_test_tools_mount_c.raw" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_c.raw" );
+	return( 0 );
+}
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests the mount_handle functions with invalid internal values
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_tools_mount_handle_internal_errors(
+     void )
+{
+	libbde_io_handle_t *io_handle    = NULL;
+	libbde_volume_t *bde_volume      = NULL;
+	libcerror_error_t *error         = NULL;
+	mount_file_system_t *file_system = NULL;
+	mount_handle_t *mount_handle     = NULL;
+	int result                       = 0;
+
+	result = bde_test_tools_create_synthetic_volume_file(
+	          _SYSTEM_STRING( "bde_test_tools_mount_i.raw" ),
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          0,
+	          0 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Keys that are not base16 encoded, as a single 512-bit value
+	 */
+	result = mount_handle_set_keys(
+	          mount_handle,
+	          _SYSTEM_STRING( "zz00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899aabbccddee" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Keys that are not base16 encoded, as one or two 128-bit values
+	 */
+	result = mount_handle_set_keys(
+	          mount_handle,
+	          _SYSTEM_STRING( "zz112233445566778899aabbccddeeff" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_set_keys(
+	          mount_handle,
+	          _SYSTEM_STRING( "00112233445566778899aabbccddeeff:zz112233445566778899aabbccddeeff" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_i.raw" ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_file_system_get_volume_by_index(
+	          mount_handle->file_system,
+	          0,
+	          &bde_volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The volume cannot be signaled to abort without its IO handle
+	 */
+	io_handle                                              = ( (libbde_internal_volume_t *) bde_volume )->io_handle;
+	( (libbde_internal_volume_t *) bde_volume )->io_handle = NULL;
+
+	result = mount_handle_signal_abort(
+	          mount_handle,
+	          &error );
+
+	( (libbde_internal_volume_t *) bde_volume )->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+	result = mount_handle_initialize(
+	          &mount_handle,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = mount_handle_set_path_prefix(
+	          mount_handle,
+	          _SYSTEM_STRING( "/bde" ),
+	          5,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The file system is missing
+	 */
+	file_system               = mount_handle->file_system;
+	mount_handle->file_system = NULL;
+
+	result = mount_handle_open(
+	          mount_handle,
+	          _SYSTEM_STRING( "bde_test_tools_mount_i.raw" ),
+	          &error );
+
+	mount_handle->file_system = file_system;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mount_handle->file_system = NULL;
+
+	result = mount_handle_close(
+	          mount_handle,
+	          &error );
+
+	mount_handle->file_system = file_system;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_handle_free(
+	          &mount_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "bde_test_tools_mount_i.raw" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mount_handle != NULL )
+	{
+		mount_handle_free(
+		 &mount_handle,
+		 NULL );
+	}
+	remove(
+	 "bde_test_tools_mount_i.raw" );
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1215,6 +2843,54 @@ int main(
 	BDE_TEST_RUN(
 	 "mount_handle_functions",
 	 bde_test_tools_mount_handle_functions );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "mount_handle_open_failures",
+	 bde_test_tools_mount_handle_open_failures );
+
+	BDE_TEST_RUN(
+	 "mount_handle_get_file_entry_by_path_failures",
+	 bde_test_tools_mount_handle_get_file_entry_by_path_failures );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H )
+
+	BDE_TEST_RUN(
+	 "mount_handle_open with password prompt",
+	 bde_test_tools_mount_handle_open_password_prompt );
+
+#endif /* !defined( WINAPI ) && !defined( __MINGW32__ ) && !defined( __CYGWIN__ ) && defined( HAVE_FCNTL_H ) && defined( HAVE_TERMIOS_H ) && defined( HAVE_UNISTD_H ) */
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "mount_handle_set_keys_memory_errors",
+	 bde_test_tools_mount_handle_set_keys_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+	BDE_TEST_RUN(
+	 "mount_handle_open_with_credentials_lock_errors",
+	 bde_test_tools_mount_handle_open_with_credentials_lock_errors );
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+	BDE_TEST_RUN(
+	 "mount_handle_open with invalid values",
+	 bde_test_tools_mount_handle_open_invalid_values );
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "mount_handle internal errors",
+	 bde_test_tools_mount_handle_internal_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

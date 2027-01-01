@@ -523,6 +523,30 @@ int bde_test_volume_header_read_data(
 	 "error",
 	 error );
 
+	/* Test error case where the bytes per sector of Windows Vista is not supported
+	 */
+	byte_stream_copy_from_uint16_little_endian(
+	 &( header_data[ 11 ] ),
+	 3 );
+
+	result = libbde_volume_header_read_data(
+	          volume_header,
+	          header_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Test error cases
 	 */
 	result = libbde_volume_header_read_data(
@@ -1076,6 +1100,132 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests reading a volume header with a size that overflows and with an invalid signature
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_header_read_invalid_values(
+     void )
+{
+	uint8_t volume_data[ 512 ]            = {
+		0xeb, 0x52, 0x90, '-', 'F', 'V', 'E', '-', 'F', 'S', '-' };
+
+	libbde_volume_header_t *volume_header = NULL;
+	libbfio_handle_t *file_io_handle      = NULL;
+	libcerror_error_t *error              = NULL;
+	int result                            = 0;
+
+	result = libbde_volume_header_initialize(
+	          &volume_header,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* A Windows Vista volume header of which the number of sectors overflows the volume size
+	 */
+	volume_data[ 12 ] = 0x02;
+	volume_data[ 13 ] = 8;
+	volume_data[ 47 ] = 0x7f;
+	volume_data[ 56 ] = 16;
+
+	result = libbde_volume_header_read_data(
+	          volume_header,
+	          volume_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The signature in the file is not supported
+	 */
+	volume_data[ 3 ] = 0;
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_header_read_file_io_handle(
+	          volume_header,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_volume_header_free(
+	          &volume_header,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_header != NULL )
+	{
+		libbde_volume_header_free(
+		 &volume_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -1110,6 +1260,14 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_volume_header_read_file_io_handle",
 	 bde_test_volume_header_read_file_io_handle );
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "libbde_volume_header invalid values",
+	 bde_test_volume_header_read_invalid_values );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

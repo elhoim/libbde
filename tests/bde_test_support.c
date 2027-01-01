@@ -960,6 +960,329 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_check_volume_signature_file_io_handle function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_check_volume_signature_file_io_handle_memory_errors(
+     void )
+{
+	int               *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	uint8_t           volume_data[ 512 ]  = { 0xeb, 0x58, 0x90, '-', 'F', 'V', 'E', '-', 'F', 'S', '-' };
+	libbfio_handle_t  *file_io_handle     = NULL;
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_check_volume_signature_file_io_handle(
+			          file_io_handle,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* The functions of a file IO handle of which is_open or close fails
+ */
+int bde_test_support_fail_close = 0;
+
+int bde_test_support_io_handle_get_size(
+     intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+     size64_t *size,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	*size = 8192;
+
+	return( 1 );
+}
+
+int bde_test_support_io_handle_open(
+     intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+     int access_flags BDE_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( access_flags )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( 1 );
+}
+
+int bde_test_support_io_handle_close(
+     intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( -1 );
+}
+
+ssize_t bde_test_support_io_handle_read(
+         intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+         uint8_t *buffer,
+         size_t size,
+         libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( memory_set(
+	     buffer,
+	     0,
+	     size ) == NULL )
+	{
+		return( -1 );
+	}
+	return( (ssize_t) size );
+}
+
+off64_t bde_test_support_io_handle_seek_offset(
+         intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+         off64_t offset,
+         int whence BDE_TEST_ATTRIBUTE_UNUSED,
+         libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( whence )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( offset );
+}
+
+int bde_test_support_io_handle_is_open(
+     intptr_t *io_handle BDE_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( io_handle )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_support_fail_close != 0 )
+	{
+		return( 0 );
+	}
+	return( -1 );
+}
+
+/* Tests the libbde_check_volume_signature functions with failing file IO functions
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_check_volume_signature_io_errors(
+     void )
+{
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	int result                       = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int test_number                  = 0;
+#endif
+
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) &bde_test_support_fail_close,
+	          NULL,
+	          NULL,
+	          &bde_test_support_io_handle_open,
+	          &bde_test_support_io_handle_close,
+	          &bde_test_support_io_handle_read,
+	          NULL,
+	          &bde_test_support_io_handle_seek_offset,
+	          NULL,
+	          &bde_test_support_io_handle_is_open,
+	          &bde_test_support_io_handle_get_size,
+	          LIBBFIO_FLAG_IO_HANDLE_NON_MANAGED,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* It cannot be determined if the file IO handle is open
+	 */
+	bde_test_support_fail_close = 0;
+
+	result = libbde_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The file IO handle cannot be closed
+	 */
+	bde_test_support_fail_close = 1;
+
+	result = libbde_check_volume_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* The file does not need to exist, the failures occur before it is opened
+	 */
+	for( test_number = 0;
+	     test_number < 5;
+	     test_number++ )
+	{
+		bde_test_malloc_attempts_before_fail = test_number;
+
+		result = libbde_check_volume_signature(
+		          "bde_test_support_nonexistent",
+		          &error );
+
+		bde_test_malloc_attempts_before_fail = -1;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1070,6 +1393,18 @@ int main(
 		 source );
 	}
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_check_volume_signature_file_io_handle with memory failures",
+	 bde_test_check_volume_signature_file_io_handle_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	BDE_TEST_RUN(
+	 "libbde_check_volume_signature IO errors",
+	 bde_test_check_volume_signature_io_errors );
 
 	return( EXIT_SUCCESS );
 

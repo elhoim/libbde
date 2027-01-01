@@ -832,6 +832,326 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_utf8_password_calculate_hash function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_utf8_password_calculate_hash_memory_errors(
+     void )
+{
+	int *fail_counters[ 2 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+
+	/* The limits keep the failures outside of the initialization of the crypto library
+	 */
+	int fail_limits[ 2 ] = { 1, 2 };
+
+	uint8_t           string[ 5 ]         = { 'T', 'e', 'S', 't', 0 };
+	uint8_t           password_hash[ 32 ] = { 0 };
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 2;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < fail_limits[ counter_index ];
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_utf8_password_calculate_hash(
+			          string,
+			          4,
+			          password_hash,
+			          32,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			/* The first failure is always fatal, a failure inside the crypto library can be ignored
+			 * by that library
+			 */
+			if( ( test_number == 0 )
+			 || ( result != 1 ) )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the libbde_utf16_password_calculate_hash function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_utf16_password_calculate_hash_memory_errors(
+     void )
+{
+	int *fail_counters[ 2 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+
+	/* The limits keep the failures outside of the initialization of the crypto library
+	 */
+	int fail_limits[ 2 ] = { 1, 2 };
+
+	uint16_t          string[ 5 ]         = { 'T', 'e', 'S', 't', 0 };
+	uint8_t           password_hash[ 32 ] = { 0 };
+	libcerror_error_t *error              = NULL;
+	int               counter_index       = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 2;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < fail_limits[ counter_index ];
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_utf16_password_calculate_hash(
+			          string,
+			          4,
+			          password_hash,
+			          32,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			/* The first failure is always fatal, a failure inside the crypto library can be ignored
+			 * by that library
+			 */
+			if( ( test_number == 0 )
+			 || ( result != 1 ) )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the error cases of calculating the password hash and key
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_password_internal_errors(
+     void )
+{
+	uint8_t hash[ 32 ]         = { 0 };
+	uint8_t utf8_string[ 5 ]   = { 'T', 'e', 'S', 't', 0 };
+	uint16_t utf16_string[ 5 ] = { 'T', 'e', 'S', 't', 0 };
+	uint8_t key[ 32 ]          = { 0 };
+	uint8_t salt[ 16 ]         = { 0 };
+	libcerror_error_t *error   = NULL;
+	size_t arm_size            = 0;
+	int result                 = 0;
+
+	int *fail_counters[ 2 ]    = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	int counter_index          = 0;
+	int encoding               = 0;
+	int test_number            = 0;
+
+	/* The first allocation is that of the SHA256 context of the password key calculation
+	 */
+	bde_test_malloc_attempts_before_fail = 0;
+
+	result = libbde_password_calculate_key(
+	          hash,
+	          32,
+	          salt,
+	          16,
+	          key,
+	          32,
+	          &error );
+
+	bde_test_malloc_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Fail the calls that follow the allocation of the UTF-16 stream of 10 bytes
+	 * 0: malloc, 1: memset
+	 */
+	for( counter_index = 0;
+	     counter_index < 2;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < ( ( counter_index == 0 ) ? 2 : 8 );
+		     test_number++ )
+		{
+			for( encoding = 0;
+			     encoding < 2;
+			     encoding++ )
+			{
+				bde_test_malloc_arm_size    = 10;
+				bde_test_malloc_arm_counter = fail_counters[ counter_index ];
+				bde_test_malloc_arm_value   = test_number;
+
+				if( encoding == 0 )
+				{
+					result = libbde_utf8_password_calculate_hash(
+					          utf8_string,
+					          4,
+					          hash,
+					          32,
+					          &error );
+				}
+				else
+				{
+					result = libbde_utf16_password_calculate_hash(
+					          utf16_string,
+					          4,
+					          hash,
+					          32,
+					          &error );
+				}
+				arm_size = bde_test_malloc_arm_size;
+
+				bde_test_malloc_arm_size            = 0;
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The UTF-16 stream was allocated
+				 */
+				BDE_TEST_ASSERT_EQUAL_SIZE(
+				 "arm_size",
+				 arm_size,
+				 (size_t) 0 );
+
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -862,6 +1182,30 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_password_calculate_key",
 	 bde_test_password_calculate_key );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_utf8_password_calculate_hash with memory failures",
+	 bde_test_utf8_password_calculate_hash_memory_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_utf16_password_calculate_hash with memory failures",
+	 bde_test_utf16_password_calculate_hash_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_password error cases",
+	 bde_test_password_internal_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

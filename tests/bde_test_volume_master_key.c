@@ -1045,6 +1045,104 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_volume_master_key_initialize function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_master_key_initialize_memory_errors(
+     void )
+{
+	int                        *fail_counters[ 3 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	libbde_volume_master_key_t *volume_master_key  = NULL;
+	libcerror_error_t          *error              = NULL;
+	int                        counter_index       = 0;
+	int                        result              = 0;
+	int                        test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 3;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_volume_master_key_initialize(
+			          &volume_master_key,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				if( volume_master_key != NULL )
+				{
+					libbde_volume_master_key_free(
+					 &volume_master_key,
+					 NULL );
+				}
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			if( volume_master_key != NULL )
+			{
+				libbde_volume_master_key_free(
+				 &volume_master_key,
+				 NULL );
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_master_key != NULL )
+	{
+		libbde_volume_master_key_free(
+		 &volume_master_key,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -1083,6 +1181,14 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_volume_master_key_get_protection_type",
 	 bde_test_volume_master_key_get_protection_type );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_volume_master_key_initialize with memory failures",
+	 bde_test_volume_master_key_initialize_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

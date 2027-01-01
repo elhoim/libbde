@@ -59,6 +59,20 @@ extern int bde_test_memset_attempts_before_fail;
 
 extern int bde_test_realloc_attempts_before_fail;
 
+/* The memcpy or memset with this destination fails
+ */
+extern const void *bde_test_memcpy_fail_destination;
+
+extern const void *bde_test_memset_fail_destination;
+
+/* After a malloc of the arm size the counter is set to the arm value
+ */
+extern size_t bde_test_malloc_arm_size;
+
+extern int *bde_test_malloc_arm_counter;
+
+extern int bde_test_malloc_arm_value;
+
 #endif /* defined( HAVE_BDE_TEST_MEMORY ) */
 
 #if defined( __cplusplus )
