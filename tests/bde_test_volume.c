@@ -8930,7 +8930,8 @@ int bde_test_volume_internal_values(
 		libcerror_error_free(
 		 &error );
 	}
-	/* The keys cannot be copied into a new encryption context
+	/* The keys cannot be copied into a new encryption context,
+	 * the AES implementation of libcaes does not copy the keys
 	 */
 	result = libbde_encryption_context_free(
 	          &( internal_volume->encryption_context ),
@@ -8949,19 +8950,43 @@ int bde_test_volume_internal_values(
 	          internal_volume,
 	          &error );
 
-	bde_test_memcpy_attempts_before_fail = -1;
+	if( bde_test_memcpy_attempts_before_fail != -1 )
+	{
+		bde_test_memcpy_attempts_before_fail = -1;
 
-	BDE_TEST_ASSERT_EQUAL_INT(
-	 "result",
-	 result,
-	 -1 );
+		/* The function succeeds without a failure
+		 */
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
 
-	BDE_TEST_ASSERT_IS_NOT_NULL(
-	 "error",
-	 error );
+		BDE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
 
-	libcerror_error_free(
-	 &error );
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "internal_volume->encryption_context",
+		 internal_volume->encryption_context );
+	}
+	else
+	{
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		BDE_TEST_ASSERT_IS_NULL(
+		 "internal_volume->encryption_context",
+		 internal_volume->encryption_context );
+	}
 
 #endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 

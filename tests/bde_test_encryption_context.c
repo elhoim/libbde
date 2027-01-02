@@ -1199,25 +1199,37 @@ int bde_test_encryption_context_set_keys_memory_copy_errors(
 			          32,
 			          &error );
 
-			bde_test_memcpy_attempts_before_fail = -1;
-
-			/* The number of keys that are copied depends on the encryption method and the crypto library
+			/* The number of keys that are copied depends on the encryption method and the crypto library,
+			 * the AES implementation of libcaes does not copy the keys
 			 */
-			if( ( test_number == 0 )
-			 || ( result != 1 ) )
+			if( bde_test_memcpy_attempts_before_fail != -1 )
 			{
+				bde_test_memcpy_attempts_before_fail = -1;
+
+				/* The function succeeds without a failure
+				 */
 				BDE_TEST_ASSERT_EQUAL_INT(
 				 "result",
 				 result,
-				 -1 );
+				 1 );
 
-				BDE_TEST_ASSERT_IS_NOT_NULL(
+				BDE_TEST_ASSERT_IS_NULL(
 				 "error",
 				 error );
 
-				libcerror_error_free(
-				 &error );
+				break;
 			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
 		}
 		result = libbde_encryption_context_free(
 		          &context,
@@ -1231,6 +1243,8 @@ int bde_test_encryption_context_set_keys_memory_copy_errors(
 	return( 1 );
 
 on_error:
+	bde_test_memcpy_attempts_before_fail = -1;
+
 	if( error != NULL )
 	{
 		libcerror_error_free(
