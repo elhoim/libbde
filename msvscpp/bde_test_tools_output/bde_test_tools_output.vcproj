@@ -180,6 +180,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\bde_test_function_hooks.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\bde_test_tools_output.c"
 				>
 			</File>
@@ -195,6 +199,10 @@
 			</File>
 			<File
 				RelativePath="..\..\tests\bde_test_libcerror.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\bde_test_function_hooks.h"
 				>
 			</File>
 			<File

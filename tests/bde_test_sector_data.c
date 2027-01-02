@@ -38,6 +38,7 @@
 #include "../libbde/libbde_definitions.h"
 #include "../libbde/libbde_encryption_context.h"
 #include "../libbde/libbde_io_handle.h"
+#include "../libbde/libbde_libcdata.h"
 #include "../libbde/libbde_sector_data.h"
 
 uint8_t bde_test_sector_data_data1[ 512 ] = {
@@ -838,6 +839,572 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_sector_data_read_file_io_handle function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_sector_data_read_file_io_handle_memory_errors(
+     void )
+{
+	uint8_t                     key_data[ 64 ]      = { 0 };
+	uint8_t                     volume_data[ 512 ]  = { 0 };
+	int                         *fail_counters[ 2 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	int                         fail_limits[ 2 ]    = { 1, 3 };
+	libbde_encryption_context_t *encryption_context = NULL;
+	libbde_io_handle_t          *io_handle          = NULL;
+	libbde_sector_data_t        *sector_data        = NULL;
+	libbfio_handle_t            *file_io_handle     = NULL;
+	libcerror_error_t           *error              = NULL;
+	int                         counter_index       = 0;
+	int                         result              = 0;
+	int                         test_case           = 0;
+	int                         test_number         = 0;
+
+	result = libbde_sector_data_initialize(
+	          &sector_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* 0: encrypted sector, 1: metadata range, 2: volume header region, 3: Windows Vista volume header
+	 */
+	for( test_case = 0;
+	     test_case < 4;
+	     test_case++ )
+	{
+		result = libbde_io_handle_initialize(
+		          &io_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		io_handle->version          = LIBBDE_VERSION_WINDOWS_7;
+		io_handle->bytes_per_sector = 512;
+
+		if( test_case == 1 )
+		{
+			/* Only used disk space only volumes have a metadata range list
+			 */
+			io_handle->version = LIBBDE_VERSION_USED_DISK_SPACE_ONLY;
+
+			result = libcdata_range_list_insert_range(
+			          io_handle->metadata_range_list,
+			          0,
+			          512,
+			          NULL,
+			          NULL,
+			          NULL,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else if( test_case == 2 )
+		{
+			io_handle->volume_header_size = 512;
+		}
+		else if( test_case == 3 )
+		{
+			io_handle->version = LIBBDE_VERSION_WINDOWS_VISTA;
+		}
+		result = libbde_encryption_context_initialize(
+		          &encryption_context,
+		          LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbde_encryption_context_set_keys(
+		          encryption_context,
+		          key_data,
+		          64,
+		          key_data,
+		          32,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* Only fail the first calls, before the crypto library is used
+		 */
+		for( counter_index = 0;
+		     counter_index < 2;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < fail_limits[ counter_index ];
+			     test_number++ )
+			{
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				result = libbde_sector_data_read_file_io_handle(
+				          sector_data,
+				          io_handle,
+				          file_io_handle,
+				          0,
+				          encryption_context,
+				          1,
+				          &error );
+
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					/* The function succeeds without a failure
+					 */
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					BDE_TEST_ASSERT_IS_NULL(
+					 "error",
+					 error );
+
+					break;
+				}
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+		}
+		result = libbde_encryption_context_free(
+		          &encryption_context,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libbde_io_handle_free(
+		          &io_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_sector_data_free(
+	          &sector_data,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail = -1;
+	bde_test_memset_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( encryption_context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &encryption_context,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( sector_data != NULL )
+	{
+		libbde_sector_data_free(
+		 &sector_data,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests the error cases of the libbde_sector_data_read_file_io_handle function
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_sector_data_read_internal_errors(
+     void )
+{
+	uint8_t expected_data[ 512 ]                    = { 0 };
+	uint8_t volume_data[ 512 ]                      = { 0 };
+	libbde_encryption_context_t *encryption_context = NULL;
+	libbde_io_handle_t *io_handle                   = NULL;
+	libbde_sector_data_t *sector_data               = NULL;
+	libbfio_handle_t *file_io_handle                = NULL;
+	libcdata_range_list_t *metadata_range_list      = NULL;
+	libcerror_error_t *error                        = NULL;
+	uint8_t *data                                   = NULL;
+	int result                                      = 0;
+
+	result = libbde_sector_data_initialize(
+	          &sector_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->version          = LIBBDE_VERSION_WINDOWS_7;
+	io_handle->bytes_per_sector = 512;
+
+	result = libbde_encryption_context_initialize(
+	          &encryption_context,
+	          LIBBDE_ENCRYPTION_METHOD_AES_128_CBC,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	data              = sector_data->data;
+	sector_data->data = NULL;
+
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	sector_data->data = data;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Only used disk space only volumes have a metadata range list
+	 */
+	io_handle->version             = LIBBDE_VERSION_USED_DISK_SPACE_ONLY;
+	metadata_range_list            = io_handle->metadata_range_list;
+	io_handle->metadata_range_list = NULL;
+
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	io_handle->metadata_range_list = metadata_range_list;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A sector within a metadata range is read as zero bytes
+	 */
+	result = libcdata_range_list_insert_range(
+	          io_handle->metadata_range_list,
+	          0,
+	          512,
+	          NULL,
+	          NULL,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	BDE_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = memory_compare(
+	          sector_data->data,
+	          expected_data,
+	          512 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* The NTFS signature of a Windows Vista volume header cannot be restored
+	 */
+	io_handle->version = LIBBDE_VERSION_WINDOWS_VISTA;
+
+	bde_test_memcpy_fail_destination = &( sector_data->data[ 3 ] );
+
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	bde_test_memcpy_fail_destination = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The data of a sector within the volume header cannot be cleared
+	 */
+	io_handle->version            = LIBBDE_VERSION_WINDOWS_7;
+	io_handle->volume_header_size = 512;
+
+	bde_test_memset_fail_destination = sector_data->data;
+
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	bde_test_memset_fail_destination = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle->volume_header_size    = 0;
+
+	io_handle->version = LIBBDE_VERSION_USED_DISK_SPACE_ONLY;
+
+	bde_test_memset_fail_destination = sector_data->data;
+
+	result = libbde_sector_data_read_file_io_handle(
+	          sector_data,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          encryption_context,
+	          1,
+	          &error );
+
+	bde_test_memset_fail_destination = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_encryption_context_free(
+	          &encryption_context,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_sector_data_free(
+	          &sector_data,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( encryption_context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &encryption_context,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	if( sector_data != NULL )
+	{
+		libbde_sector_data_free(
+		 &sector_data,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -868,6 +1435,22 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_sector_data_read_file_io_handle",
 	 bde_test_sector_data_read_file_io_handle );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_sector_data_read_file_io_handle with memory failures",
+	 bde_test_sector_data_read_file_io_handle_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "libbde_sector_data_read_file_io_handle error cases",
+	 bde_test_sector_data_read_internal_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

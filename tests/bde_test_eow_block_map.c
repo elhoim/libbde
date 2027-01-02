@@ -488,6 +488,30 @@ int bde_test_eow_block_map_read_data(
 	libcerror_error_free(
 	 &error );
 
+	/* Test error case where the header size is not supported
+	 */
+	bde_test_eow_block_map_data1[ 10 ] = 0x3d;
+
+	result = libbde_eow_block_map_read_data(
+	          eow_block_map,
+	          bde_test_eow_block_map_data1,
+	          512,
+	          &error );
+
+	bde_test_eow_block_map_data1[ 10 ] = 0x3c;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Clean up
 	 */
 	result = libbde_eow_block_map_free(
@@ -800,6 +824,74 @@ on_error:
 	return( 0 );
 }
 
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests the libbde_eow_block_map_read_file_io_handle function with a block map that is too small
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_eow_block_map_size_errors(
+     void )
+{
+	libbde_eow_block_map_t *eow_block_map = NULL;
+	libcerror_error_t *error              = NULL;
+	int result                            = 0;
+
+	result = libbde_eow_block_map_initialize(
+	          &eow_block_map,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_eow_block_map_read_file_io_handle(
+	          eow_block_map,
+	          NULL,
+	          0,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_eow_block_map_free(
+	          &eow_block_map,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( eow_block_map != NULL )
+	{
+		libbde_eow_block_map_free(
+		 &eow_block_map,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -834,6 +926,14 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_eow_block_map_read_file_io_handle",
 	 bde_test_eow_block_map_read_file_io_handle );
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "libbde_eow_block_map size errors",
+	 bde_test_eow_block_map_size_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

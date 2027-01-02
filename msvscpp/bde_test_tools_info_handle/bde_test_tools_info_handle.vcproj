@@ -192,7 +192,15 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\bde_test_rwlock.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\bde_test_tools_info_handle.c"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\bde_test_tools_synthetic_volume.c"
 				>
 			</File>
 		</Filter>
@@ -223,6 +231,14 @@
 			</File>
 			<File
 				RelativePath="..\..\tests\bde_test_memory.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\bde_test_rwlock.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\bde_test_tools_synthetic_volume.h"
 				>
 			</File>
 			<File

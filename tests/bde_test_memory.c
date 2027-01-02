@@ -43,6 +43,10 @@
 
 #if defined( HAVE_BDE_TEST_MEMORY )
 
+size_t bde_test_malloc_arm_size = 0;
+int *bde_test_malloc_arm_counter = NULL;
+int bde_test_malloc_arm_value    = 0;
+
 static void *(*bde_test_real_malloc)(size_t) = NULL;
 int bde_test_malloc_attempts_before_fail     = -1;
 
@@ -66,6 +70,12 @@ void *malloc(
 			return( NULL );
 		}
 	}
+	if( ( bde_test_malloc_arm_size != 0 )
+	 && ( size == bde_test_malloc_arm_size ) )
+	{
+		bde_test_malloc_arm_size     = 0;
+		*bde_test_malloc_arm_counter = bde_test_malloc_arm_value;
+	}
 	if( bde_test_malloc_attempts_before_fail == 0 )
 	{
 		bde_test_malloc_attempts_before_fail = -1;
@@ -81,6 +91,8 @@ void *malloc(
 
 	return( ptr );
 }
+
+const void *bde_test_memcpy_fail_destination = NULL;
 
 static void *(*bde_test_real_memcpy)(void *, const void *, size_t) = NULL;
 int bde_test_memcpy_attempts_before_fail                           = -1;
@@ -105,6 +117,13 @@ void *memcpy(
 			return( NULL );
 		}
 	}
+	if( ( bde_test_memcpy_fail_destination != NULL )
+	 && ( destination == bde_test_memcpy_fail_destination ) )
+	{
+		bde_test_memcpy_fail_destination = NULL;
+
+		return( NULL );
+	}
 	if( bde_test_memcpy_attempts_before_fail == 0 )
 	{
 		bde_test_memcpy_attempts_before_fail = -1;
@@ -122,6 +141,8 @@ void *memcpy(
 
 	return( destination );
 }
+
+const void *bde_test_memset_fail_destination = NULL;
 
 static void *(*bde_test_real_memset)(void *, int, size_t) = NULL;
 int bde_test_memset_attempts_before_fail                  = -1;
@@ -145,6 +166,13 @@ void *memset(
 		{
 			return( NULL );
 		}
+	}
+	if( ( bde_test_memset_fail_destination != NULL )
+	 && ( ptr == bde_test_memset_fail_destination ) )
+	{
+		bde_test_memset_fail_destination = NULL;
+
+		return( NULL );
 	}
 	if( bde_test_memset_attempts_before_fail == 0 )
 	{

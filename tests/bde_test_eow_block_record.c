@@ -494,6 +494,54 @@ int bde_test_eow_block_record_read_data(
 	libcerror_error_free(
 	 &error );
 
+	/* Test error case where the header size is not supported
+	 */
+	bde_test_eow_block_record_data1[ 10 ] = 0x25;
+
+	result = libbde_eow_block_record_read_data(
+	          eow_block_record,
+	          bde_test_eow_block_record_data1,
+	          512,
+	          &error );
+
+	bde_test_eow_block_record_data1[ 10 ] = 0x24;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error case where the bitmap exceeds the data size
+	 */
+	bde_test_eow_block_record_data1[ 17 ] = 0xff;
+
+	result = libbde_eow_block_record_read_data(
+	          eow_block_record,
+	          bde_test_eow_block_record_data1,
+	          64,
+	          &error );
+
+	bde_test_eow_block_record_data1[ 17 ] = 0x00;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 	/* Clean up
 	 */
 	result = libbde_eow_block_record_free(
@@ -807,6 +855,516 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_eow_block_record_initialize function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_eow_block_record_initialize_memory_errors(
+     void )
+{
+	int                       *fail_counters[ 3 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	libbde_eow_block_record_t *eow_block_record   = NULL;
+	libcerror_error_t         *error              = NULL;
+	int                       counter_index       = 0;
+	int                       result              = 0;
+	int                       test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 3;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_eow_block_record_initialize(
+			          &eow_block_record,
+			          512,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				if( eow_block_record != NULL )
+				{
+					libbde_eow_block_record_free(
+					 &eow_block_record,
+					 NULL );
+				}
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			if( eow_block_record != NULL )
+			{
+				libbde_eow_block_record_free(
+				 &eow_block_record,
+				 NULL );
+			}
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( eow_block_record != NULL )
+	{
+		libbde_eow_block_record_free(
+		 &eow_block_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libbde_eow_block_record_read_data function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_eow_block_record_read_data_memory_errors(
+     void )
+{
+	int                       *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	libbde_eow_block_record_t *eow_block_record   = NULL;
+	libcerror_error_t         *error              = NULL;
+	int                       counter_index       = 0;
+	int                       result              = 0;
+	int                       test_number         = 0;
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			result = libbde_eow_block_record_initialize(
+			          &eow_block_record,
+			          512,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_eow_block_record_read_data(
+			          eow_block_record,
+			          bde_test_eow_block_record_data1,
+			          512,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				result = libbde_eow_block_record_free(
+				          &eow_block_record,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			result = libbde_eow_block_record_free(
+			          &eow_block_record,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( eow_block_record != NULL )
+	{
+		libbde_eow_block_record_free(
+		 &eow_block_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* Tests the error cases of reading an Encrypt-on-Write block record bitmap
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_eow_block_record_internal_errors(
+     void )
+{
+	uint8_t                   data[ 64 ]        = { 0 };
+	libbde_eow_block_record_t *eow_block_record = NULL;
+	libcerror_error_t         *error            = NULL;
+	void                      *memset_result    = NULL;
+	int                       result            = 0;
+
+	result = libbde_eow_block_record_initialize(
+	          &eow_block_record,
+	          512,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_eow_block_record_read_bitmap(
+	          NULL,
+	          data,
+	          64,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_eow_block_record_read_bitmap(
+	          eow_block_record,
+	          NULL,
+	          64,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_eow_block_record_read_bitmap(
+	          eow_block_record,
+	          data,
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_eow_block_record_read_bitmap(
+	          eow_block_record,
+	          data,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error case where the block record size is smaller than the header
+	 */
+	result = libbde_eow_block_record_read_file_io_handle(
+	          eow_block_record,
+	          NULL,
+	          0,
+	          8,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A bitmap with alternating bits requires the ranges array to grow
+	 */
+	memset_result = memory_set(
+	                 data,
+	                 0xaa,
+	                 64 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	bde_test_realloc_attempts_before_fail = 0;
+
+	result = libbde_eow_block_record_read_bitmap(
+	          eow_block_record,
+	          data,
+	          64,
+	          &error );
+
+	bde_test_realloc_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	result = libbde_eow_block_record_free(
+	          &eow_block_record,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( eow_block_record != NULL )
+	{
+		libbde_eow_block_record_free(
+		 &eow_block_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_BDE_TEST_MEMORY )
+
+/* Tests the libbde_eow_block_record_read_bitmap function with realloc failing
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_eow_block_record_append_errors(
+     void )
+{
+	uint8_t data[ 8 ]                           = { 0 };
+	libbde_eow_block_record_t *eow_block_record = NULL;
+	libcerror_error_t *error                    = NULL;
+	void *memset_result                         = NULL;
+	size_t number_of_bytes                      = 0;
+	int not_triggered                           = 0;
+	int result                                  = 0;
+	int test_number                             = 0;
+
+	/* The last byte is 0 so that the last range is the first that does not fit in the array
+	 */
+	for( number_of_bytes = 1;
+	     number_of_bytes <= 8;
+	     number_of_bytes++ )
+	{
+		memset_result = memory_set(
+		                 data,
+		                 0xaa,
+		                 8 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memset_result );
+
+		data[ number_of_bytes - 1 ] = 0;
+
+		/* Every reallocation of the ranges array fails once, including that of the last range
+		 */
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			result = libbde_eow_block_record_initialize(
+			          &eow_block_record,
+			          512,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			bde_test_realloc_attempts_before_fail = test_number;
+
+			result = libbde_eow_block_record_read_bitmap(
+			          eow_block_record,
+			          data,
+			          number_of_bytes,
+			          &error );
+
+			not_triggered = ( bde_test_realloc_attempts_before_fail != -1 );
+
+			bde_test_realloc_attempts_before_fail = -1;
+
+			if( not_triggered != 0 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+			else
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			result = libbde_eow_block_record_free(
+			          &eow_block_record,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			if( not_triggered != 0 )
+			{
+				break;
+			}
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 64 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( eow_block_record != NULL )
+	{
+		libbde_eow_block_record_free(
+		 &eow_block_record,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -841,6 +1399,30 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_eow_block_record_read_file_io_handle",
 	 bde_test_eow_block_record_read_file_io_handle );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_eow_block_record_initialize with memory failures",
+	 bde_test_eow_block_record_initialize_memory_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_eow_block_record_read_data with memory failures",
+	 bde_test_eow_block_record_read_data_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	BDE_TEST_RUN(
+	 "libbde_eow_block_record error cases",
+	 bde_test_eow_block_record_internal_errors );
+
+#if defined( HAVE_BDE_TEST_MEMORY )
+
+	BDE_TEST_RUN(
+	 "libbde_eow_block_record_read_bitmap append errors",
+	 bde_test_eow_block_record_append_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

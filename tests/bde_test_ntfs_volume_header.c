@@ -301,9 +301,20 @@ int bde_test_ntfs_volume_header_read_data(
 		0x00
 	};
 
+	/* Offsets and values of: unsupported cluster block size (2), cluster block size exponent,
+	 * MFT entry size of 0, exponent and value, index entry size of 0, exponent, value and size
+	 */
+	size_t value_offsets[ 10 ] = {
+		13, 13, 13, 64, 64, 64, 68, 68, 68, 68 };
+
+	uint8_t values[ 10 ]       = {
+		0x00, 0x03, 0xf3, 0x00, 0x80, 0xfb, 0x00, 0x80, 0xfd, 0xfc };
+
 	libbde_ntfs_volume_header_t *ntfs_volume_header = NULL;
 	libcerror_error_t *error                        = NULL;
-	int result                                        = 0;
+	void *memcpy_result                             = NULL;
+	int result                                      = 0;
+	int test_number                                 = 0;
 
 	/* Initialize test
 	 */
@@ -629,6 +640,41 @@ int bde_test_ntfs_volume_header_read_data(
 	data[ 46 ] = 0x00;
 	data[ 47 ] = 0x00;
 
+	/* Test error cases where a value in the volume header is not supported or out of bounds
+	 */
+	for( test_number = 0;
+	     test_number < 10;
+	     test_number++ )
+	{
+		memcpy_result = memory_copy(
+		                 invalid_data,
+		                 data,
+		                 512 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy_result",
+		 memcpy_result );
+
+		invalid_data[ value_offsets[ test_number ] ] = values[ test_number ];
+
+		result = libbde_ntfs_volume_header_read_data(
+		          ntfs_volume_header,
+		          invalid_data,
+		          512,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
 	/* Clean up
 	 */
 	result = libbde_ntfs_volume_header_free(

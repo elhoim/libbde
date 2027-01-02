@@ -45,6 +45,8 @@
 #include "bde_test_libcerror.h"
 #include "bde_test_macros.h"
 #include "bde_test_memory.h"
+#include "bde_test_rwlock.h"
+#include "bde_test_unused.h"
 
 #include "../libbde/bde_eow.h"
 #include "../libbde/bde_metadata.h"
@@ -4572,6 +4574,413 @@ on_error:
 	return( 0 );
 }
 
+/* Calls a volume function that grabs the read/write lock
+ * Returns the result of the function
+ */
+int bde_test_volume_call_locked_function(
+     libbde_volume_t *volume,
+     int function_index,
+     uint8_t *data,
+     libbde_key_protector_t **key_protector,
+     libcerror_error_t **error )
+{
+	uint8_t  key_data[ 32 ]    = { 0 };
+	uint8_t  utf8_string[ 5 ]  = { 'p', 'a', 's', 's', 0 };
+	uint16_t utf16_string[ 5 ] = { 'p', 'a', 's', 's', 0 };
+	int      result            = -1;
+
+	switch( function_index )
+	{
+		case 0:
+			result = libbde_volume_is_locked(
+			          volume,
+			          error );
+			break;
+
+		case 1:
+			result = (int) libbde_volume_get_offset(
+			                volume,
+			                (off64_t *) data,
+			                error );
+			break;
+
+		case 2:
+			result = libbde_volume_get_size(
+			          volume,
+			          (size64_t *) data,
+			          error );
+			break;
+
+		case 3:
+			result = libbde_volume_get_encryption_method(
+			          volume,
+			          (uint16_t *) data,
+			          error );
+			break;
+
+		case 4:
+			result = libbde_volume_get_volume_identifier(
+			          volume,
+			          data,
+			          16,
+			          error );
+			break;
+
+		case 5:
+			result = libbde_volume_get_creation_time(
+			          volume,
+			          (uint64_t *) data,
+			          error );
+			break;
+
+		case 6:
+			result = libbde_volume_get_utf8_description_size(
+			          volume,
+			          (size_t *) data,
+			          error );
+			break;
+
+		case 7:
+			result = libbde_volume_get_utf8_description(
+			          volume,
+			          data,
+			          64,
+			          error );
+			break;
+
+		case 8:
+			result = libbde_volume_get_utf16_description_size(
+			          volume,
+			          (size_t *) data,
+			          error );
+			break;
+
+		case 9:
+			result = libbde_volume_get_utf16_description(
+			          volume,
+			          (uint16_t *) data,
+			          32,
+			          error );
+			break;
+
+		case 10:
+			result = libbde_volume_get_number_of_key_protectors(
+			          volume,
+			          (int *) data,
+			          error );
+			break;
+
+		case 11:
+			result = libbde_volume_get_key_protector_by_index(
+			          volume,
+			          0,
+			          key_protector,
+			          error );
+			break;
+
+		case 12:
+			result = (int) libbde_volume_seek_offset(
+			                volume,
+			                0,
+			                SEEK_SET,
+			                error );
+			break;
+
+		case 13:
+			result = libbde_volume_set_keys(
+			          volume,
+			          key_data,
+			          16,
+			          key_data,
+			          16,
+			          error );
+			break;
+
+		case 14:
+			result = libbde_volume_set_utf8_password(
+			          volume,
+			          utf8_string,
+			          4,
+			          error );
+			break;
+
+		case 15:
+			result = libbde_volume_set_utf16_password(
+			          volume,
+			          utf16_string,
+			          4,
+			          error );
+			break;
+
+		case 16:
+			result = libbde_volume_set_utf8_recovery_password(
+			          volume,
+			          (uint8_t *) "000000-000000-000000-000000-000000-000000-000000-000000",
+			          55,
+			          error );
+			break;
+
+		case 17:
+			result = libbde_volume_set_utf16_recovery_password(
+			          volume,
+			          utf16_string,
+			          4,
+			          error );
+			break;
+
+		case 18:
+			result = libbde_volume_unlock(
+			          volume,
+			          error );
+			break;
+
+		case 19:
+			result = (int) libbde_volume_read_buffer_at_offset(
+			                volume,
+			                data,
+			                16,
+			                0,
+			                error );
+			break;
+
+		case 20:
+			result = (int) libbde_volume_read_buffer(
+			                volume,
+			                data,
+			                16,
+			                error );
+			break;
+	}
+	return( result );
+}
+
+/* Tests the volume functions when the read/write lock cannot be grabbed or released
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_lock_errors(
+     libbde_volume_t *volume )
+{
+	uint8_t expected_data[ 128 ];
+
+	/* The functions store values of up to 64-bit in the data
+	 */
+	uint64_t aligned_data[ 16 ];
+
+	uint8_t                *data               = (uint8_t *) aligned_data;
+	libbde_key_protector_t *key_protector      = NULL;
+	libcerror_error_t      *error              = NULL;
+	void                   *memset_result      = NULL;
+	int                    function_index      = 0;
+	int                    number_of_functions = 21;
+	int                    result              = 0;
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	int grab_for_write = 0;
+	int last_result    = 0;
+	int test_number    = 0;
+#endif
+
+	memset_result = memory_set(
+	                 expected_data,
+	                 0xa5,
+	                 128 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	/* The utf16 recovery password is not valid and the function at index 17 is expected to fail
+	 */
+	for( function_index = 0;
+	     function_index < number_of_functions;
+	     function_index++ )
+	{
+		memset_result = memory_set(
+		                 data,
+		                 0,
+		                 128 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memset_result );
+
+		result = bde_test_volume_call_locked_function(
+		          volume,
+		          function_index,
+		          data,
+		          &key_protector,
+		          &error );
+
+		if( function_index == 17 )
+		{
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			BDE_TEST_ASSERT_NOT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		if( key_protector != NULL )
+		{
+			result = libbde_key_protector_free(
+			          &key_protector,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	for( function_index = 0;
+	     function_index < number_of_functions;
+	     function_index++ )
+	{
+		/* Functions 12 to 20 grab the lock for writing, the others for reading
+		 */
+		grab_for_write = (int) ( function_index >= 12 );
+
+		memset_result = memory_set(
+		                 data,
+		                 0xa5,
+		                 128 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memset_result );
+
+		if( grab_for_write == 0 )
+		{
+			bde_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+		}
+		else
+		{
+			bde_test_pthread_rwlock_wrlock_attempts_before_fail = 0;
+		}
+		result = bde_test_volume_call_locked_function(
+		          volume,
+		          function_index,
+		          data,
+		          &key_protector,
+		          &error );
+
+		bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+		bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* The output is untouched if the lock was not grabbed
+		 */
+		result = memory_compare(
+		          data,
+		          expected_data,
+		          128 );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		BDE_TEST_ASSERT_IS_NULL(
+		 "key_protector",
+		 key_protector );
+
+		/* The crypto library can also use read/write locks, hence fail every release one by one.
+		 * The last release is that of the volume
+		 */
+		last_result = 0;
+
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			bde_test_pthread_rwlock_unlock_attempts_before_fail = test_number;
+
+			result = bde_test_volume_call_locked_function(
+			          volume,
+			          function_index,
+			          data,
+			          &key_protector,
+			          &error );
+
+			if( key_protector != NULL )
+			{
+				libbde_key_protector_free(
+				 &key_protector,
+				 NULL );
+			}
+			libcerror_error_free(
+			 &error );
+
+			if( bde_test_pthread_rwlock_unlock_attempts_before_fail != -1 )
+			{
+				bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+				break;
+			}
+			last_result = result;
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 64 );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "last_result",
+		 last_result,
+		 -1 );
+	}
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+	return( 1 );
+
+on_error:
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	bde_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+#endif
+	if( key_protector != NULL )
+	{
+		libbde_key_protector_free(
+		 &key_protector,
+		 NULL );
+	}
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
 
 /* Helper to encrypt an AES-CCM payload for synthetic volume tests
@@ -6584,6 +6993,2546 @@ on_error:
 	return( 0 );
 }
 
+/* Creates a synthetic volume with the default startup key and full volume encryption key
+ * Returns the volume data if successful or NULL on error
+ */
+uint8_t *bde_test_volume_create_synthetic_data(
+          uint8_t include_clear_key,
+          uint8_t is_eow )
+{
+	uint8_t startup_key_identifier[ 16 ];
+	uint8_t startup_key[ 32 ];
+	uint8_t fvek[ 32 ];
+
+	uint8_t *volume_data     = NULL;
+	libcerror_error_t *error = NULL;
+
+	if( ( memory_set(
+	       startup_key_identifier,
+	       0x22,
+	       16 ) == NULL )
+	 || ( memory_set(
+	       startup_key,
+	       0x44,
+	       32 ) == NULL )
+	 || ( memory_set(
+	       fvek,
+	       0x66,
+	       16 ) == NULL )
+	 || ( memory_set(
+	       &( fvek[ 16 ] ),
+	       0x77,
+	       16 ) == NULL ) )
+	{
+		return( NULL );
+	}
+	volume_data = (uint8_t *) memory_allocate(
+	                           262144 );
+
+	if( volume_data == NULL )
+	{
+		return( NULL );
+	}
+	if( bde_test_volume_build_synthetic_volume(
+	     volume_data,
+	     262144,
+	     include_clear_key,
+	     is_eow,
+	     startup_key_identifier,
+	     startup_key,
+	     fvek,
+	     &error ) != 1 )
+	{
+		libcerror_error_free(
+		 &error );
+
+		memory_free(
+		 volume_data );
+
+		return( NULL );
+	}
+	return( volume_data );
+}
+
+/* Opens a synthetic volume and reads a sector
+ * Returns the result of libbde_volume_open_file_io_handle
+ */
+int bde_test_volume_open_synthetic_data(
+     uint8_t *volume_data,
+     off64_t read_offset,
+     uint8_t *read_buffer )
+{
+	libbde_volume_t   *volume         = NULL;
+	libbfio_handle_t  *file_io_handle = NULL;
+	libcerror_error_t *error          = NULL;
+	int               result          = 0;
+
+	if( bde_test_open_file_io_handle(
+	     &file_io_handle,
+	     volume_data,
+	     262144,
+	     &error ) != 1 )
+	{
+		goto on_error;
+	}
+	if( libbde_volume_initialize(
+	     &volume,
+	     &error ) != 1 )
+	{
+		goto on_error;
+	}
+	result = libbde_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBBDE_OPEN_READ,
+	          &error );
+
+	if( ( result == 1 )
+	 && ( read_buffer != NULL ) )
+	{
+		if( libbde_volume_read_buffer_at_offset(
+		     volume,
+		     read_buffer,
+		     512,
+		     read_offset,
+		     &error ) != 512 )
+		{
+			result = -2;
+		}
+	}
+	/* Every failure must set an error
+	 */
+	if( ( result == -1 )
+	 && ( error == NULL ) )
+	{
+		result = -2;
+	}
+	libcerror_error_free(
+	 &error );
+
+	if( libbde_volume_free(
+	     &volume,
+	     &error ) != 1 )
+	{
+		goto on_error;
+	}
+	if( bde_test_close_file_io_handle(
+	     &file_io_handle,
+	     &error ) != 0 )
+	{
+		goto on_error;
+	}
+	return( result );
+
+on_error:
+	libcerror_error_free(
+	 &error );
+
+	if( volume != NULL )
+	{
+		libbde_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( -2 );
+}
+
+/* Retrieves the offset of the data of a metadata entry in a synthetic metadata block
+ * Returns the offset or 0 if not found
+ */
+size_t bde_test_volume_find_entry(
+        const uint8_t *metadata_block,
+        uint16_t entry_type )
+{
+	size_t entry_offset  = 112;
+	uint16_t entry_size  = 0;
+	uint16_t value_16bit = 0;
+
+	while( entry_offset < 1024 )
+	{
+		byte_stream_copy_to_uint16_little_endian(
+		 &( metadata_block[ entry_offset ] ),
+		 entry_size );
+
+		byte_stream_copy_to_uint16_little_endian(
+		 &( metadata_block[ entry_offset + 2 ] ),
+		 value_16bit );
+
+		if( entry_size < 8 )
+		{
+			break;
+		}
+		if( value_16bit == entry_type )
+		{
+			return( entry_offset + 8 );
+		}
+		entry_offset += entry_size;
+	}
+	return( 0 );
+}
+
+/* Tests opening damaged and variant synthetic volumes
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_open_damaged(
+     void )
+{
+	/* Offsets of the signatures of the metadata blocks, EOW descriptor, EOW block map and EOW block records
+	 */
+	size_t signature_offsets[ 7 ] = {
+		65536, 131072, 196608, 32768, 40960, 41472, 41984 };
+
+	uint32_t region_sizes[ 3 ] = {
+		65536, 36864, 16384 };
+
+	uint8_t read_buffer[ 512 ];
+	uint8_t plain_buffer[ 512 ];
+
+	uint8_t *volume_data   = NULL;
+	void    *memset_result = NULL;
+	size_t  entry_offset   = 0;
+	int     block_index    = 0;
+	int     result         = 0;
+	int     test_number    = 0;
+
+	memset_result = memory_set(
+	                 plain_buffer,
+	                 0x5a,
+	                 512 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	volume_data = bde_test_volume_create_synthetic_data(
+	               1,
+	               1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	/* Test error cases where a signature is damaged
+	 */
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		volume_data[ signature_offsets[ test_number ] ] ^= 0xff;
+
+		result = bde_test_volume_open_synthetic_data(
+		          volume_data,
+		          0,
+		          NULL );
+
+		volume_data[ signature_offsets[ test_number ] ] ^= 0xff;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+	}
+	/* Test an EOW relocation log area size that is not a multitude of 4096
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 ( (bde_eow_descriptor_t *) &( volume_data[ 32768 ] ) )->relocation_log_area_size,
+	 4095 );
+
+	result = bde_test_volume_open_synthetic_data(
+	          volume_data,
+	          0,
+	          NULL );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Without a relocation log area sector 95 is not part of a metadata range
+	 */
+	byte_stream_copy_from_uint64_little_endian(
+	 ( (bde_eow_block_map_t *) &( volume_data[ 40960 ] ) )->relocation_log_area_offset,
+	 (uint64_t) 0 );
+
+	memset_result = memory_set(
+	                 &( volume_data[ 48640 ] ),
+	                 0x5a,
+	                 512 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	/* Test the EOW volume region size. Sector 95 is within a range that the block record marks
+	 * as unencrypted, which is only read as-is if the region contains the sector
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		byte_stream_copy_from_uint64_little_endian(
+		 ( (bde_eow_block_map_t *) &( volume_data[ 40960 ] ) )->volume_region_size,
+		 (uint64_t) region_sizes[ test_number ] );
+
+		result = bde_test_volume_open_synthetic_data(
+		          volume_data,
+		          48640,
+		          read_buffer );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = memory_compare(
+		          read_buffer,
+		          plain_buffer,
+		          512 );
+
+		if( test_number == 0 )
+		{
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+		}
+		else
+		{
+			BDE_TEST_ASSERT_NOT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+		}
+	}
+	memory_free(
+	 volume_data );
+
+	volume_data = bde_test_volume_create_synthetic_data(
+	               1,
+	               0 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	/* Test a volume header block entry without a size, the size is then calculated from
+	 * the number of volume header sectors
+	 */
+	entry_offset = bde_test_volume_find_entry(
+	                &( volume_data[ 65536 ] ),
+	                LIBBDE_ENTRY_TYPE_VOLUME_HEADER_BLOCK );
+
+	BDE_TEST_ASSERT_NOT_EQUAL_INT(
+	 "entry_offset",
+	 (int) entry_offset,
+	 0 );
+
+	for( block_index = 1;
+	     block_index <= 3;
+	     block_index++ )
+	{
+		byte_stream_copy_from_uint64_little_endian(
+		 &( volume_data[ ( block_index * 65536 ) + entry_offset + 8 ] ),
+		 (uint64_t) 0 );
+	}
+	result = bde_test_volume_open_synthetic_data(
+	          volume_data,
+	          0,
+	          read_buffer );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = memory_compare(
+	          &( read_buffer[ 3 ] ),
+	          "NTFS    ",
+	          8 );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test error case where neither the size nor the number of volume header sectors is set
+	 */
+	for( block_index = 1;
+	     block_index <= 3;
+	     block_index++ )
+	{
+		byte_stream_copy_from_uint32_little_endian(
+		 &( volume_data[ ( block_index * 65536 ) + 28 ] ),
+		 0 );
+	}
+	result = bde_test_volume_open_synthetic_data(
+	          volume_data,
+	          0,
+	          NULL );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	/* Test error case where the bytes per sector cannot be determined
+	 */
+	byte_stream_copy_from_uint16_little_endian(
+	 &( volume_data[ 11 ] ),
+	 0 );
+
+	result = bde_test_volume_open_synthetic_data(
+	          volume_data,
+	          0,
+	          NULL );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	memory_free(
+	 volume_data );
+
+	/* Test error case where the bytes per sector derived from the metadata is not supported.
+	 * The volume is locked hence no sector data is read
+	 */
+	volume_data = bde_test_volume_create_synthetic_data(
+	               0,
+	               0 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	byte_stream_copy_from_uint16_little_endian(
+	 &( volume_data[ 11 ] ),
+	 0 );
+
+	/* A volume header size of 8192 in 8 sectors, which results in 1024 bytes per sector
+	 */
+	for( block_index = 1;
+	     block_index <= 3;
+	     block_index++ )
+	{
+		byte_stream_copy_from_uint32_little_endian(
+		 &( volume_data[ ( block_index * 65536 ) + 28 ] ),
+		 8 );
+	}
+	result = bde_test_volume_open_synthetic_data(
+	          volume_data,
+	          0,
+	          NULL );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+/* A file IO handle of which a specific function can be made to fail
+ */
+typedef struct bde_test_volume_io_handle bde_test_volume_io_handle_t;
+
+struct bde_test_volume_io_handle
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the file IO handle is open
+	 */
+	int is_open;
+
+	/* The function that fails
+	 */
+	int fail_function;
+
+	/* The number of calls of the function before it fails, or -1 for none
+	 */
+	int attempts_before_fail;
+};
+
+enum BDE_TEST_VOLUME_IO_FUNCTIONS
+{
+	BDE_TEST_VOLUME_IO_FUNCTION_OPEN,
+	BDE_TEST_VOLUME_IO_FUNCTION_CLOSE,
+	BDE_TEST_VOLUME_IO_FUNCTION_READ,
+	BDE_TEST_VOLUME_IO_FUNCTION_SEEK,
+	BDE_TEST_VOLUME_IO_FUNCTION_IS_OPEN,
+	BDE_TEST_VOLUME_IO_FUNCTION_GET_SIZE
+};
+
+/* Determines if a file IO handle function should fail
+ * Returns 1 if so or 0 if not
+ */
+int bde_test_volume_io_handle_fails(
+     bde_test_volume_io_handle_t *io_handle,
+     int function_identifier )
+{
+	if( ( io_handle->fail_function != function_identifier )
+	 || ( io_handle->attempts_before_fail < 0 ) )
+	{
+		return( 0 );
+	}
+	io_handle->attempts_before_fail--;
+
+	return( io_handle->attempts_before_fail < 0 );
+}
+
+/* Opens the file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+int bde_test_volume_io_handle_open(
+     bde_test_volume_io_handle_t *io_handle,
+     int access_flags BDE_TEST_ATTRIBUTE_UNUSED,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( access_flags )
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_OPEN ) != 0 )
+	{
+		return( -1 );
+	}
+	io_handle->is_open = 1;
+
+	return( 1 );
+}
+
+/* Closes the file IO handle
+ * Returns 0 if successful or -1 on error
+ */
+int bde_test_volume_io_handle_close(
+     bde_test_volume_io_handle_t *io_handle,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_CLOSE ) != 0 )
+	{
+		return( -1 );
+	}
+	io_handle->is_open = 0;
+
+	return( 0 );
+}
+
+/* Reads from the file IO handle
+ * Returns the number of bytes read or -1 on error
+ */
+ssize_t bde_test_volume_io_handle_read(
+         bde_test_volume_io_handle_t *io_handle,
+         uint8_t *buffer,
+         size_t size,
+         libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_READ ) != 0 )
+	{
+		return( -1 );
+	}
+	if( (size_t) io_handle->offset >= io_handle->data_size )
+	{
+		return( 0 );
+	}
+	if( size > ( io_handle->data_size - (size_t) io_handle->offset ) )
+	{
+		size = io_handle->data_size - (size_t) io_handle->offset;
+	}
+	if( memory_copy(
+	     buffer,
+	     &( io_handle->data[ io_handle->offset ] ),
+	     size ) == NULL )
+	{
+		return( -1 );
+	}
+	io_handle->offset += size;
+
+	return( (ssize_t) size );
+}
+
+/* Seeks an offset in the file IO handle
+ * Returns the offset or -1 on error
+ */
+off64_t bde_test_volume_io_handle_seek_offset(
+         bde_test_volume_io_handle_t *io_handle,
+         off64_t offset,
+         int whence,
+         libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_SEEK ) != 0 )
+	{
+		return( -1 );
+	}
+	if( whence == SEEK_CUR )
+	{
+		offset += io_handle->offset;
+	}
+	else if( whence == SEEK_END )
+	{
+		offset += (off64_t) io_handle->data_size;
+	}
+	io_handle->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if the file IO handle is open
+ * Returns 1 if open, 0 if not or -1 on error
+ */
+int bde_test_volume_io_handle_is_open(
+     bde_test_volume_io_handle_t *io_handle,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_IS_OPEN ) != 0 )
+	{
+		return( -1 );
+	}
+	return( io_handle->is_open );
+}
+
+/* Retrieves the size of the file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+int bde_test_volume_io_handle_get_size(
+     bde_test_volume_io_handle_t *io_handle,
+     size64_t *size,
+     libcerror_error_t **error BDE_TEST_ATTRIBUTE_UNUSED )
+{
+	BDE_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( bde_test_volume_io_handle_fails(
+	     io_handle,
+	     BDE_TEST_VOLUME_IO_FUNCTION_GET_SIZE ) != 0 )
+	{
+		return( -1 );
+	}
+	*size = (size64_t) io_handle->data_size;
+
+	return( 1 );
+}
+
+/* Tests opening and closing a volume with a file IO handle of which the functions fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_open_io_errors(
+     void )
+{
+	bde_test_volume_io_handle_t io_handle;
+
+	libbde_volume_t   *volume             = NULL;
+	libbfio_handle_t  *file_io_handle     = NULL;
+	libcerror_error_t *error              = NULL;
+	uint8_t           *volume_data        = NULL;
+	int               function_identifier = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+	volume_data = bde_test_volume_create_synthetic_data(
+	               1,
+	               1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	io_handle.data      = volume_data;
+	io_handle.data_size = 262144;
+
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) &io_handle,
+	          NULL,
+	          NULL,
+	          (int (*)(intptr_t *, int, libcerror_error_t **)) bde_test_volume_io_handle_open,
+	          (int (*)(intptr_t *, libcerror_error_t **)) bde_test_volume_io_handle_close,
+	          (ssize_t (*)(intptr_t *, uint8_t *, size_t, libcerror_error_t **)) bde_test_volume_io_handle_read,
+	          NULL,
+	          (off64_t (*)(intptr_t *, off64_t, int, libcerror_error_t **)) bde_test_volume_io_handle_seek_offset,
+	          NULL,
+	          (int (*)(intptr_t *, libcerror_error_t **)) bde_test_volume_io_handle_is_open,
+	          (int (*)(intptr_t *, size64_t *, libcerror_error_t **)) bde_test_volume_io_handle_get_size,
+	          LIBBFIO_FLAG_IO_HANDLE_NON_MANAGED,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( function_identifier = BDE_TEST_VOLUME_IO_FUNCTION_OPEN;
+	     function_identifier <= BDE_TEST_VOLUME_IO_FUNCTION_GET_SIZE;
+	     function_identifier++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			io_handle.offset               = 0;
+			io_handle.is_open              = 0;
+			io_handle.fail_function        = function_identifier;
+			io_handle.attempts_before_fail = test_number;
+
+			result = libbde_volume_open_file_io_handle(
+			          volume,
+			          file_io_handle,
+			          LIBBDE_OPEN_READ,
+			          &error );
+
+			if( result != 1 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				/* The volume has no file IO handle after a failed open
+				 */
+				result = libbde_volume_close(
+				          volume,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				continue;
+			}
+			result = libbde_volume_close(
+			          volume,
+			          &error );
+
+			/* The failure was not triggered if there are attempts left
+			 */
+			if( io_handle.attempts_before_fail >= 0 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 64 );
+	}
+	io_handle.fail_function = -1;
+
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libbde_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests opening a locked volume with memory functions that fail
+ * A locked volume is used so that the crypto library is not involved
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_open_memory_errors(
+     void )
+{
+	int *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+
+	libbde_volume_t   *volume         = NULL;
+	libbfio_handle_t  *file_io_handle = NULL;
+	libcerror_error_t *error          = NULL;
+	uint8_t           *volume_data    = NULL;
+	int               counter_index   = 0;
+	int               is_eow          = 0;
+	int               result          = 0;
+	int               test_number     = 0;
+
+	for( is_eow = 0;
+	     is_eow < 2;
+	     is_eow++ )
+	{
+		volume_data = bde_test_volume_create_synthetic_data(
+		               0,
+		               (uint8_t) is_eow );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "volume_data",
+		 volume_data );
+
+		result = bde_test_open_file_io_handle(
+		          &file_io_handle,
+		          volume_data,
+		          262144,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		for( counter_index = 0;
+		     counter_index < 4;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 512;
+			     test_number++ )
+			{
+				result = libbde_volume_initialize(
+				          &volume,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				result = libbde_volume_open_file_io_handle(
+				          volume,
+				          file_io_handle,
+				          LIBBDE_OPEN_READ,
+				          &error );
+
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					libcerror_error_free(
+					 &error );
+
+					result = libbde_volume_free(
+					          &volume,
+					          &error );
+
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					break;
+				}
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				result = libbde_volume_free(
+				          &volume,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+			}
+			BDE_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 512 );
+		}
+		result = bde_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		memory_free(
+		 volume_data );
+
+		volume_data = NULL;
+	}
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libbde_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* Tests the fallback to the secondary and tertiary metadata and the handling of missing or invalid
+ * internal values
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_internal_values(
+     void )
+{
+	uint8_t key_data[ 64 ];
+
+	/* The functions store values of up to 64-bit in the data
+	 */
+	uint64_t aligned_data[ 16 ];
+	uint64_t aligned_expected_data[ 16 ];
+
+	libbde_internal_volume_t    *internal_volume         = NULL;
+	libbde_io_handle_t          *io_handle               = NULL;
+	libbde_key_protector_t      *key_protector           = NULL;
+	libbde_metadata_t           *primary_metadata        = NULL;
+	libbde_metadata_t           *secondary_metadata      = NULL;
+	libbde_metadata_t           *tertiary_metadata       = NULL;
+	libbde_password_keep_t      *password_keep           = NULL;
+	libbfio_handle_t            *unopened_file_io_handle = NULL;
+	libcdata_range_list_t       *metadata_range_list     = NULL;
+	libbde_sector_data_vector_t *vector                  = NULL;
+	libbde_volume_header_t      *volume_header           = NULL;
+	libbde_volume_t             *volume                  = NULL;
+	libbfio_handle_t            *file_io_handle          = NULL;
+	libcerror_error_t           *error                   = NULL;
+	uint8_t                     *data                    = (uint8_t *) aligned_data;
+	uint8_t                     *expected_data           = (uint8_t *) aligned_expected_data;
+	uint8_t                     *volume_data             = NULL;
+	void                        *memset_result           = NULL;
+	size_t                      data_size                = 0;
+	int                         function_index           = 0;
+	int                         metadata_index           = 0;
+	int                         result                   = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int *fail_counters[ 2 ] = {
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	int counter_index       = 0;
+	int test_number         = 0;
+#endif
+
+	memset_result = memory_set(
+	                 key_data,
+	                 0x12,
+	                 64 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	volume_data = bde_test_volume_create_synthetic_data(
+	               1,
+	               0 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          262144,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBBDE_OPEN_READ,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume    = (libbde_internal_volume_t *) volume;
+	primary_metadata   = internal_volume->primary_metadata;
+	secondary_metadata = internal_volume->secondary_metadata;
+	tertiary_metadata  = internal_volume->tertiary_metadata;
+
+	/* The metadata values are read from the secondary or tertiary metadata when needed.
+	 * Functions 4 to 10 are the functions that retrieve a metadata value
+	 */
+	for( function_index = 4;
+	     function_index < 11;
+	     function_index++ )
+	{
+		memset_result = memory_set(
+		                 expected_data,
+		                 0,
+		                 128 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memset_result",
+		 memset_result );
+
+		result = bde_test_volume_call_locked_function(
+		          volume,
+		          function_index,
+		          expected_data,
+		          &key_protector,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* 0: secondary metadata, 1: tertiary metadata, 2: no metadata
+		 */
+		for( metadata_index = 0;
+		     metadata_index < 3;
+		     metadata_index++ )
+		{
+			memset_result = memory_set(
+			                 data,
+			                 0,
+			                 128 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "memset_result",
+			 memset_result );
+
+			internal_volume->primary_metadata   = NULL;
+			internal_volume->secondary_metadata = ( metadata_index == 0 ) ? secondary_metadata : NULL;
+			internal_volume->tertiary_metadata  = ( metadata_index == 1 ) ? tertiary_metadata : NULL;
+
+			result = bde_test_volume_call_locked_function(
+			          volume,
+			          function_index,
+			          data,
+			          &key_protector,
+			          &error );
+
+			internal_volume->primary_metadata   = primary_metadata;
+			internal_volume->secondary_metadata = secondary_metadata;
+			internal_volume->tertiary_metadata  = tertiary_metadata;
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 ( metadata_index < 2 ) ? 1 : 0 );
+
+			BDE_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			if( metadata_index < 2 )
+			{
+				result = memory_compare(
+				          data,
+				          expected_data,
+				          128 );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+			}
+		}
+	}
+	/* Test error cases where the IO handle is missing
+	 */
+	io_handle                  = internal_volume->io_handle;
+	internal_volume->io_handle = NULL;
+
+	result = libbde_volume_signal_abort(
+	          volume,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Functions 2 (size) and 18 (unlock) require the IO handle
+	 */
+	for( function_index = 2;
+	     function_index <= 18;
+	     function_index += 16 )
+	{
+		internal_volume->io_handle = NULL;
+		internal_volume->is_locked = (uint8_t) ( function_index == 18 );
+
+		result = bde_test_volume_call_locked_function(
+		          volume,
+		          function_index,
+		          data,
+		          &key_protector,
+		          &error );
+
+		internal_volume->io_handle = io_handle;
+		internal_volume->is_locked = 0;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test error cases where the password keep is missing
+	 */
+	password_keep = internal_volume->password_keep;
+
+	for( function_index = 14;
+	     function_index <= 17;
+	     function_index++ )
+	{
+		internal_volume->password_keep = NULL;
+
+		result = bde_test_volume_call_locked_function(
+		          volume,
+		          function_index,
+		          data,
+		          &key_protector,
+		          &error );
+
+		internal_volume->password_keep = password_keep;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test reading and seeking with invalid internal values
+	 */
+	result = (int) libbde_internal_volume_read_buffer_from_file_io_handle(
+	                NULL,
+	                file_io_handle,
+	                data,
+	                16,
+	                &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libbde_internal_volume_seek_offset(
+	                NULL,
+	                0,
+	                SEEK_SET,
+	                &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libbde_volume_seek_offset(
+	                volume,
+	                0,
+	                -1,
+	                &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* 0: locked, 1: missing IO handle, 2: missing sector data vector, 3: negative offset
+	 */
+	vector = internal_volume->sector_data_vector;
+
+	for( function_index = 0;
+	     function_index < 4;
+	     function_index++ )
+	{
+		internal_volume->is_locked          = (uint8_t) ( function_index == 0 );
+		internal_volume->io_handle          = ( function_index == 1 ) ? NULL : io_handle;
+		internal_volume->sector_data_vector = ( function_index == 2 ) ? NULL : vector;
+		internal_volume->current_offset     = ( function_index == 3 ) ? -1 : 0;
+
+		result = (int) libbde_internal_volume_read_buffer_from_file_io_handle(
+		                internal_volume,
+		                file_io_handle,
+		                data,
+		                16,
+		                &error );
+
+		internal_volume->is_locked          = 0;
+		internal_volume->io_handle          = io_handle;
+		internal_volume->sector_data_vector = vector;
+		internal_volume->current_offset     = 0;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* 0: locked, 1: missing IO handle
+	 */
+	for( function_index = 0;
+	     function_index < 2;
+	     function_index++ )
+	{
+		internal_volume->is_locked = (uint8_t) ( function_index == 0 );
+		internal_volume->io_handle = ( function_index == 1 ) ? NULL : io_handle;
+
+		result = (int) libbde_internal_volume_seek_offset(
+		                internal_volume,
+		                0,
+		                SEEK_SET,
+		                &error );
+
+		internal_volume->is_locked = 0;
+		internal_volume->io_handle = io_handle;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* Test error cases of reading where memcpy fails
+	 */
+	bde_test_memcpy_attempts_before_fail = 0;
+
+	result = (int) libbde_volume_read_buffer_at_offset(
+	                volume,
+	                data,
+	                16,
+	                0,
+	                &error );
+
+	bde_test_memcpy_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases of libbde_volume_set_keys where memcpy or memset fails
+	 */
+	for( counter_index = 0;
+	     counter_index < 2;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 8;
+		     test_number++ )
+		{
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_volume_set_keys(
+			          volume,
+			          key_data,
+			          16,
+			          key_data,
+			          16,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "test_number",
+		 test_number,
+		 2 );
+	}
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	/* Test error cases where open_read is called on a volume that already has values
+	 */
+	volume_header = internal_volume->volume_header;
+
+	/* 0: volume header, 1: primary metadata, 2: secondary metadata, 3: tertiary metadata,
+	 * 4: sector data vector
+	 */
+	for( function_index = 0;
+	     function_index < 5;
+	     function_index++ )
+	{
+		internal_volume->volume_header      = ( function_index == 0 ) ? volume_header : NULL;
+		internal_volume->primary_metadata   = ( function_index == 1 ) ? primary_metadata : NULL;
+		internal_volume->secondary_metadata = ( function_index == 2 ) ? secondary_metadata : NULL;
+		internal_volume->tertiary_metadata  = ( function_index == 3 ) ? tertiary_metadata : NULL;
+		internal_volume->sector_data_vector = ( function_index == 4 ) ? vector : NULL;
+
+		result = libbde_internal_volume_open_read(
+		          internal_volume,
+		          file_io_handle,
+		          &error );
+
+		internal_volume->volume_header      = volume_header;
+		internal_volume->primary_metadata   = primary_metadata;
+		internal_volume->secondary_metadata = secondary_metadata;
+		internal_volume->tertiary_metadata  = tertiary_metadata;
+		internal_volume->sector_data_vector = vector;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* Test error cases of the internal functions
+	 */
+	result = libbde_internal_volume_open_read(
+	          NULL,
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_internal_volume_open_read_encrypt_on_write_data(
+	          NULL,
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_internal_volume_open_read_keys(
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_internal_volume_unlock(
+	          NULL,
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_internal_volume_open_read_keys_from_metadata(
+	          NULL,
+	          primary_metadata,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_internal_volume_open_read_keys_from_metadata(
+	          internal_volume,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = NULL;
+
+	result = libbde_internal_volume_unlock(
+	          internal_volume,
+	          file_io_handle,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases of reading the Encrypt-on-Write data and keys with missing values
+	 */
+	internal_volume->volume_header = NULL;
+
+	result = libbde_internal_volume_open_read_encrypt_on_write_data(
+	          internal_volume,
+	          file_io_handle,
+	          &error );
+
+	internal_volume->volume_header = volume_header;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = NULL;
+
+	result = libbde_internal_volume_open_read_encrypt_on_write_data(
+	          internal_volume,
+	          file_io_handle,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = NULL;
+
+	result = libbde_internal_volume_open_read_keys_from_metadata(
+	          internal_volume,
+	          primary_metadata,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The size of a locked volume cannot be retrieved
+	 */
+	internal_volume->is_locked = 1;
+
+	result = libbde_volume_get_size(
+	          volume,
+	          (size64_t *) data,
+	          &error );
+
+	internal_volume->is_locked = 0;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A startup key cannot be read while a file IO handle is set
+	 */
+	result = libbde_volume_read_startup_key(
+	          volume,
+	          "bde_test_volume",
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+	/* Test error cases where the read/write lock cannot be grabbed on close
+	 */
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = 0;
+
+	result = libbde_volume_close(
+	          volume,
+	          &error );
+
+	bde_test_pthread_rwlock_wrlock_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+	/* The IO handle is missing when the volume is read
+	 */
+	internal_volume->io_handle = NULL;
+
+	result = libbde_internal_volume_open_read(
+	          internal_volume,
+	          file_io_handle,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_volume->io_handle = NULL;
+
+	result = libbde_volume_set_keys(
+	          volume,
+	          key_data,
+	          16,
+	          key_data,
+	          16,
+	          &error );
+
+	internal_volume->io_handle = io_handle;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The range list of the IO handle cannot be cleared on close
+	 */
+	metadata_range_list            = io_handle->metadata_range_list;
+	io_handle->metadata_range_list = NULL;
+
+	result = libbde_volume_close(
+	          volume,
+	          &error );
+
+	io_handle->metadata_range_list = metadata_range_list;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Open the volume again to read the keys
+	 */
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBBDE_OPEN_READ,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume  = (libbde_internal_volume_t *) volume;
+	primary_metadata = internal_volume->primary_metadata;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* The sector data cannot be copied into the buffer
+	 */
+	bde_test_memcpy_fail_destination = data;
+
+	result = (int) libbde_volume_read_buffer_at_offset(
+	                volume,
+	                data,
+	                16,
+	                0,
+	                &error );
+
+	bde_test_memcpy_fail_destination = NULL;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The keys cannot be cleared before they are read from the metadata
+	 */
+	for( metadata_index = 0;
+	     metadata_index < 2;
+	     metadata_index++ )
+	{
+		internal_volume->keys_are_set = 0;
+
+		bde_test_memset_fail_destination = ( metadata_index == 0 ) ? internal_volume->full_volume_encryption_key : internal_volume->tweak_key;
+
+		result = libbde_internal_volume_open_read_keys_from_metadata(
+		          internal_volume,
+		          primary_metadata,
+		          &error );
+
+		bde_test_memset_fail_destination = NULL;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* The keys cannot be copied into a new encryption context,
+	 * the AES implementation of libcaes does not copy the keys
+	 */
+	result = libbde_encryption_context_free(
+	          &( internal_volume->encryption_context ),
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_volume->keys_are_set = 1;
+
+	bde_test_memcpy_attempts_before_fail = 0;
+
+	result = libbde_internal_volume_open_read_keys(
+	          internal_volume,
+	          &error );
+
+	if( bde_test_memcpy_attempts_before_fail != -1 )
+	{
+		bde_test_memcpy_attempts_before_fail = -1;
+
+		/* The function succeeds without a failure
+		 */
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		BDE_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "internal_volume->encryption_context",
+		 internal_volume->encryption_context );
+	}
+	else
+	{
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		BDE_TEST_ASSERT_IS_NULL(
+		 "internal_volume->encryption_context",
+		 internal_volume->encryption_context );
+	}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	/* The full volume encryption key in the metadata is too small
+	 */
+	internal_volume->keys_are_set = 0;
+	data_size                     = primary_metadata->full_volume_encryption_key->data_size;
+
+	primary_metadata->full_volume_encryption_key->data_size = 16;
+
+	result = libbde_internal_volume_open_read_keys_from_metadata(
+	          internal_volume,
+	          primary_metadata,
+	          &error );
+
+	primary_metadata->full_volume_encryption_key->data_size = data_size;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The size of a file IO handle that is not open cannot be retrieved
+	 */
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_file_initialize(
+	          &unopened_file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_internal_volume_open_read(
+	          (libbde_internal_volume_t *) volume,
+	          unopened_file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_handle_free(
+	          &unopened_file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( key_protector != NULL )
+	{
+		libbde_key_protector_free(
+		 &key_protector,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libbde_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( unopened_file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &unopened_file_io_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+/* Tests the error cases of reading a startup key and of opening a volume
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_volume_startup_key_errors(
+     void )
+{
+	uint8_t bek_data[ 256 ];
+	uint8_t startup_key_identifier[ 16 ];
+	uint8_t startup_key[ 32 ];
+
+	bde_test_volume_io_handle_t io_handle;
+
+	libbde_volume_t   *volume             = NULL;
+	libbfio_handle_t  *file_io_handle     = NULL;
+	libcerror_error_t *error              = NULL;
+	void              *memset_result      = NULL;
+	size_t            bek_size            = 0;
+	int               function_identifier = 0;
+	int               result              = 0;
+	int               test_number         = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	int counter_index       = 0;
+	int not_triggered       = 0;
+#endif
+
+	memset_result = memory_set(
+	                 startup_key_identifier,
+	                 0x22,
+	                 16 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	memset_result = memory_set(
+	                 startup_key,
+	                 0x44,
+	                 32 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "memset_result",
+	 memset_result );
+
+	bek_size = bde_test_volume_build_bek_data(
+	            bek_data,
+	            startup_key_identifier,
+	            startup_key );
+
+	io_handle.data      = bek_data;
+	io_handle.data_size = bek_size;
+
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) &io_handle,
+	          NULL,
+	          NULL,
+	          (int (*)(intptr_t *, int, libcerror_error_t **)) bde_test_volume_io_handle_open,
+	          (int (*)(intptr_t *, libcerror_error_t **)) bde_test_volume_io_handle_close,
+	          (ssize_t (*)(intptr_t *, uint8_t *, size_t, libcerror_error_t **)) bde_test_volume_io_handle_read,
+	          NULL,
+	          (off64_t (*)(intptr_t *, off64_t, int, libcerror_error_t **)) bde_test_volume_io_handle_seek_offset,
+	          NULL,
+	          (int (*)(intptr_t *, libcerror_error_t **)) bde_test_volume_io_handle_is_open,
+	          (int (*)(intptr_t *, size64_t *, libcerror_error_t **)) bde_test_volume_io_handle_get_size,
+	          LIBBFIO_FLAG_IO_HANDLE_NON_MANAGED,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( function_identifier = BDE_TEST_VOLUME_IO_FUNCTION_OPEN;
+	     function_identifier <= BDE_TEST_VOLUME_IO_FUNCTION_IS_OPEN;
+	     function_identifier++ )
+	{
+		for( test_number = 0;
+		     test_number < 16;
+		     test_number++ )
+		{
+			io_handle.offset               = 0;
+			io_handle.is_open              = 0;
+			io_handle.fail_function        = function_identifier;
+			io_handle.attempts_before_fail = test_number;
+
+			result = libbde_volume_read_startup_key_file_io_handle(
+			          volume,
+			          file_io_handle,
+			          &error );
+
+			if( io_handle.attempts_before_fail >= 0 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				/* Discard the external key metadata for the next test
+				 */
+				result = libbde_volume_free(
+				          &volume,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libbde_volume_initialize(
+				          &volume,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 16 );
+	}
+	io_handle.fail_function = -1;
+
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+
+	/* Test error case where the read/write lock cannot be released
+	 */
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libbde_volume_read_startup_key_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          &error );
+
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_volume_initialize(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_BDE_TEST_RWLOCK_HOOKS ) */
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* Test error cases where malloc, memcpy, memset or realloc fails
+	 */
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 128;
+		     test_number++ )
+		{
+			io_handle.offset = 0;
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_volume_read_startup_key_file_io_handle(
+			          volume,
+			          file_io_handle,
+			          &error );
+
+			not_triggered = ( *( fail_counters[ counter_index ] ) != -1 );
+
+			*( fail_counters[ counter_index ] ) = -1;
+
+			if( not_triggered == 0 )
+			{
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				BDE_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				continue;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			/* Discard the external key metadata for the next test
+			 */
+			result = libbde_volume_free(
+			          &volume,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libbde_volume_initialize(
+			          &volume,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			break;
+		}
+		BDE_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 128 );
+	}
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	/* Test error case where the metadata size is smaller than the metadata header
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 &( bek_data[ 0 ] ),
+	 47 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( bek_data[ 12 ] ),
+	 47 );
+
+	io_handle.offset = 0;
+
+	result = libbde_volume_read_startup_key_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases of open
+	 */
+	result = libbde_volume_open(
+	          volume,
+	          "bde_test_volume",
+	          0,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_volume_open(
+	          volume,
+	          "",
+	          LIBBDE_OPEN_READ,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_volume_open_file_io_handle(
+	          volume,
+	          NULL,
+	          LIBBDE_OPEN_READ,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbde_volume_free(
+	          &volume,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+#if defined( HAVE_BDE_TEST_RWLOCK_HOOKS )
+	bde_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+#endif
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume != NULL )
+	{
+		libbde_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -6718,6 +9667,30 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_volume_synthetic_scenarios",
 	 bde_test_volume_synthetic_scenarios );
+
+	BDE_TEST_RUN(
+	 "libbde_volume_open_damaged",
+	 bde_test_volume_open_damaged );
+
+	BDE_TEST_RUN(
+	 "libbde_volume_open_io_errors",
+	 bde_test_volume_open_io_errors );
+
+	BDE_TEST_RUN(
+	 "libbde_volume_internal_values",
+	 bde_test_volume_internal_values );
+
+	BDE_TEST_RUN(
+	 "libbde_volume_startup_key_errors",
+	 bde_test_volume_startup_key_errors );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_volume_open_memory_errors",
+	 bde_test_volume_open_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
@@ -7024,6 +9997,11 @@ int main(
 		BDE_TEST_RUN_WITH_ARGS(
 		 "libbde_volume_get_key_protector_by_index",
 		 bde_test_volume_get_key_protector_by_index,
+		 volume );
+
+		BDE_TEST_RUN_WITH_ARGS(
+		 "libbde_volume_lock_errors",
+		 bde_test_volume_lock_errors,
 		 volume );
 
 		/* Clean up

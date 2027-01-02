@@ -30,6 +30,14 @@
 #include <stdio.h>
 #endif
 
+#if defined( HAVE_TERMIOS_H )
+#include <termios.h>
+#endif
+
+#if defined( HAVE_CLOCK_GETTIME )
+#include <time.h>
+#endif
+
 #if defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ )
 #if !defined( __USE_GNU )
 #define __USE_GNU
@@ -182,5 +190,131 @@ bde_test_sighandler_t signal(
 }
 
 #endif /* defined( HAVE_SIGNAL_H ) */
+
+#if defined( HAVE_CLOCK_GETTIME )
+
+static int (*bde_test_real_clock_gettime)( clockid_t, struct timespec * ) = NULL;
+int bde_test_clock_gettime_attempts_before_fail                           = -1;
+
+/* Custom clock_gettime for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 if successful or -1 on error
+ */
+int clock_gettime(
+     clockid_t clock_identifier,
+     struct timespec *time_structure )
+{
+	if( bde_test_real_clock_gettime == NULL )
+	{
+		bde_test_real_clock_gettime = dlsym(
+		                              RTLD_NEXT,
+		                              "clock_gettime" );
+
+		if( bde_test_real_clock_gettime == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( bde_test_clock_gettime_attempts_before_fail == 0 )
+	{
+		bde_test_clock_gettime_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( bde_test_clock_gettime_attempts_before_fail > 0 )
+	{
+		bde_test_clock_gettime_attempts_before_fail--;
+	}
+	return( bde_test_real_clock_gettime(
+	         clock_identifier,
+	         time_structure ) );
+}
+
+#endif /* defined( HAVE_CLOCK_GETTIME ) */
+
+static int (*bde_test_real_setvbuf)( FILE *, char *, int, size_t ) = NULL;
+int bde_test_setvbuf_attempts_before_fail                          = -1;
+
+/* Custom setvbuf for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 if successful or -1 on error
+ */
+int setvbuf(
+     FILE *stream,
+     char *buffer,
+     int mode,
+     size_t size )
+{
+	if( bde_test_real_setvbuf == NULL )
+	{
+		bde_test_real_setvbuf = dlsym(
+		                        RTLD_NEXT,
+		                        "setvbuf" );
+
+		if( bde_test_real_setvbuf == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( bde_test_setvbuf_attempts_before_fail == 0 )
+	{
+		bde_test_setvbuf_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( bde_test_setvbuf_attempts_before_fail > 0 )
+	{
+		bde_test_setvbuf_attempts_before_fail--;
+	}
+	return( bde_test_real_setvbuf(
+	         stream,
+	         buffer,
+	         mode,
+	         size ) );
+}
+
+#if defined( HAVE_TERMIOS_H )
+
+static int (*bde_test_real_tcsetattr)( int, int, const struct termios * ) = NULL;
+int bde_test_tcsetattr_attempts_before_fail                               = -1;
+
+/* Custom tcsetattr for testing function error cases
+ * Note this function might fail if compiled with optimization
+ * Returns 0 if successful or -1 on error
+ */
+int tcsetattr(
+     int file_descriptor,
+     int optional_actions,
+     const struct termios *termios_settings )
+{
+	if( bde_test_real_tcsetattr == NULL )
+	{
+		bde_test_real_tcsetattr = dlsym(
+		                          RTLD_NEXT,
+		                          "tcsetattr" );
+
+		if( bde_test_real_tcsetattr == NULL )
+		{
+			return( -1 );
+		}
+	}
+	if( bde_test_tcsetattr_attempts_before_fail == 0 )
+	{
+		bde_test_tcsetattr_attempts_before_fail = -1;
+
+		return( -1 );
+	}
+	else if( bde_test_tcsetattr_attempts_before_fail > 0 )
+	{
+		bde_test_tcsetattr_attempts_before_fail--;
+	}
+	return( bde_test_real_tcsetattr(
+	         file_descriptor,
+	         optional_actions,
+	         termios_settings ) );
+}
+
+#endif /* defined( HAVE_TERMIOS_H ) */
+
 #endif /* defined( HAVE_GNU_DL_DLSYM ) && defined( __GNUC__ ) */
 #endif /* defined( BDE_TEST_FUNCTION_HOOKS ) */

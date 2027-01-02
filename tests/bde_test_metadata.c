@@ -2816,6 +2816,14 @@ int bde_test_metadata_read_volume_master_key(
 	uint8_t recovery_encrypted_vmk[ 44 ];
 	uint8_t out_vmk[ 32 ];
 
+	size_t test_size                               = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	uint8_t distinct_data[ 61 ]                    = { 0 };
+	uint8_t *saved_data                            = NULL;
+	void *memcpy_result                            = NULL;
+	size_t arm_size                                = 0;
+#endif
 	libbde_io_handle_t *io_handle                  = NULL;
 	libbde_metadata_t *metadata                    = NULL;
 	libbde_password_keep_t *password_keep          = NULL;
@@ -2832,6 +2840,20 @@ int bde_test_metadata_read_volume_master_key(
 	size_t block_size                              = 0;
 	size_t saved_data_size                         = 0;
 	int result                                     = 0;
+	int key_type                                   = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int *fail_counters[ 3 ]        = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	int counter_index              = 0;
+
+	/* The limits keep the failures outside of the initialization of the crypto library
+	 */
+	int fail_limits[ 3 ]           = { 2, 1, 10 };
+	int test_number                = 0;
+#endif
 
 	memset_result = memory_set(
 	                 startup_key_identifier,
@@ -3251,6 +3273,72 @@ int bde_test_metadata_read_volume_master_key(
 	 "error",
 	 error );
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	/* Test the error cases of every key type: clear key, startup key, password and recovery password
+	 */
+	for( key_type = 0;
+	     key_type < 4;
+	     key_type++ )
+	{
+		metadata->clear_key_volume_master_key   = ( key_type == 0 ) ? saved_clear_vmk : NULL;
+		password_keep->password_is_set          = (uint8_t) ( key_type == 2 );
+		password_keep->recovery_password_is_set = (uint8_t) ( key_type == 3 );
+
+		/* Test error cases where malloc, memcpy or memset fails
+		 */
+		for( counter_index = 0;
+		     counter_index < 3;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < fail_limits[ counter_index ];
+			     test_number++ )
+			{
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				result = libbde_metadata_read_volume_master_key(
+				          metadata,
+				          password_keep,
+				          ( key_type == 1 ) ? startup_key : NULL,
+				          ( key_type == 1 ) ? 32 : 0,
+				          out_vmk,
+				          32,
+				          &error );
+
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					break;
+				}
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+			}
+		}
+	}
+	metadata->clear_key_volume_master_key   = NULL;
+	password_keep->password_is_set          = 0;
+	password_keep->recovery_password_is_set = 1;
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
 	/* 5. No key available -> returns 0
 	 */
 	password_keep->recovery_password_is_set = 0;
@@ -3645,6 +3733,171 @@ int bde_test_metadata_read_volume_master_key(
 
 	metadata->clear_key_volume_master_key = saved_clear_vmk;
 
+	/* Test error cases of every key type: clear key, startup key, password and recovery password
+	 */
+	for( key_type = 0;
+	     key_type < 4;
+	     key_type++ )
+	{
+		metadata->clear_key_volume_master_key   = ( key_type == 0 ) ? saved_clear_vmk : NULL;
+		password_keep->password_is_set          = (uint8_t) ( key_type == 2 );
+		password_keep->recovery_password_is_set = (uint8_t) ( key_type == 3 );
+
+		if( key_type == 0 )
+		{
+			saved_enc_key = metadata->clear_key_volume_master_key->aes_ccm_encrypted_key;
+		}
+		else if( key_type == 1 )
+		{
+			saved_enc_key = metadata->startup_key_volume_master_key->aes_ccm_encrypted_key;
+		}
+		else if( key_type == 2 )
+		{
+			saved_enc_key = metadata->password_volume_master_key->aes_ccm_encrypted_key;
+		}
+		else
+		{
+			saved_enc_key = metadata->recovery_password_volume_master_key->aes_ccm_encrypted_key;
+		}
+		saved_data_size = saved_enc_key->data_size;
+
+		/* The encrypted data is too small for the header or for the volume master key
+		 */
+		for( test_size = 8;
+		     test_size <= 20;
+		     test_size += 12 )
+		{
+			saved_enc_key->data_size = test_size;
+
+			result = libbde_metadata_read_volume_master_key(
+			          metadata,
+			          password_keep,
+			          ( key_type == 1 ) ? startup_key : NULL,
+			          ( key_type == 1 ) ? 32 : 0,
+			          out_vmk,
+			          32,
+			          &error );
+
+			saved_enc_key->data_size = saved_data_size;
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+		/* The copy of the volume master key fails
+		 */
+		bde_test_memcpy_fail_destination = out_vmk;
+
+		result = libbde_metadata_read_volume_master_key(
+		          metadata,
+		          password_keep,
+		          ( key_type == 1 ) ? startup_key : NULL,
+		          ( key_type == 1 ) ? 32 : 0,
+		          out_vmk,
+		          32,
+		          &error );
+
+		bde_test_memcpy_fail_destination = NULL;
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		/* Use an encrypted key of a distinct size so that the allocation of the unencrypted data
+		 * can be recognized, and fail the calls that follow it
+		 */
+		saved_data               = saved_enc_key->data;
+		saved_enc_key->data      = distinct_data;
+		saved_enc_key->data_size = 61;
+
+		memcpy_result = memory_copy(
+		                 distinct_data,
+		                 saved_data,
+		                 saved_data_size );
+
+		BDE_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy_result",
+		 memcpy_result );
+
+		for( counter_index = 0;
+		     counter_index < 3;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < fail_limits[ counter_index ];
+			     test_number++ )
+			{
+				bde_test_malloc_arm_size    = 61;
+				bde_test_malloc_arm_counter = fail_counters[ counter_index ];
+				bde_test_malloc_arm_value   = test_number;
+
+				result = libbde_metadata_read_volume_master_key(
+				          metadata,
+				          password_keep,
+				          ( key_type == 1 ) ? startup_key : NULL,
+				          ( key_type == 1 ) ? 32 : 0,
+				          out_vmk,
+				          32,
+				          &error );
+
+				arm_size = bde_test_malloc_arm_size;
+
+				bde_test_malloc_arm_size            = 0;
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The unencrypted data was allocated
+				 */
+				BDE_TEST_ASSERT_EQUAL_SIZE(
+				 "arm_size",
+				 arm_size,
+				 (size_t) 0 );
+
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+			}
+		}
+		saved_enc_key->data      = saved_data;
+		saved_enc_key->data_size = saved_data_size;
+		saved_data               = NULL;
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+	}
+	metadata->clear_key_volume_master_key = saved_clear_vmk;
+
 	/* Clean up
 	 */
 	result = bde_test_close_file_io_handle(
@@ -3686,6 +3939,13 @@ int bde_test_metadata_read_volume_master_key(
 	return( 1 );
 
 on_error:
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	if( saved_data != NULL )
+	{
+		saved_enc_key->data      = saved_data;
+		saved_enc_key->data_size = saved_data_size;
+	}
+#endif
 	if( error != NULL )
 	{
 		libcerror_error_free(
@@ -3746,6 +4006,19 @@ int bde_test_metadata_read_full_volume_encryption_key(
 	void *memset_result         = NULL;
 	size_t idx                  = 0;
 	int result                  = 0;
+	int test_number             = 0;
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+	int *fail_counters[ 3 ]        = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail };
+	int counter_index              = 0;
+
+	/* The limits keep the failures outside of the initialization of the crypto library
+	 */
+	int fail_limits[ 3 ]           = { 2, 1, 10 };
+#endif
 
 	memset_result = memory_set(
 	                 vmk,
@@ -3914,6 +4187,131 @@ int bde_test_metadata_read_full_volume_encryption_key(
 		 "error",
 		 error );
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+		/* Test error cases where malloc, memcpy or memset fails
+		 */
+		for( counter_index = 0;
+		     counter_index < 3;
+		     counter_index++ )
+		{
+			for( test_number = 0;
+			     test_number < fail_limits[ counter_index ];
+			     test_number++ )
+			{
+				*( fail_counters[ counter_index ] ) = test_number;
+
+				result = libbde_metadata_read_full_volume_encryption_key(
+				          metadata,
+				          methods[ idx ],
+				          vmk,
+				          32,
+				          out_fvek,
+				          64,
+				          out_tweak,
+				          32,
+				          &error );
+
+				if( *( fail_counters[ counter_index ] ) != -1 )
+				{
+					*( fail_counters[ counter_index ] ) = -1;
+
+					break;
+				}
+				/* The first failure is always fatal, a failure inside the crypto library can be ignored
+				 * by that library
+				 */
+				if( ( test_number == 0 )
+				 || ( result != 1 ) )
+				{
+					BDE_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					BDE_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+			}
+		}
+		/* The copy of the full volume encryption key or the tweak key fails
+		 */
+		for( test_number = 0;
+		     test_number < 2;
+		     test_number++ )
+		{
+			bde_test_memcpy_fail_destination = ( test_number == 0 ) ? out_fvek : out_tweak;
+
+			result = libbde_metadata_read_full_volume_encryption_key(
+			          metadata,
+			          methods[ idx ],
+			          vmk,
+			          32,
+			          out_fvek,
+			          64,
+			          out_tweak,
+			          32,
+			          &error );
+
+			/* Only some encryption methods have a tweak key
+			 */
+			if( bde_test_memcpy_fail_destination != NULL )
+			{
+				bde_test_memcpy_fail_destination = NULL;
+
+				continue;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+		/* The encrypted data is empty or too small
+		 */
+		for( test_number = 0;
+		     test_number <= 20;
+		     test_number += 20 )
+		{
+			metadata->full_volume_encryption_key->data_size = test_number;
+
+			result = libbde_metadata_read_full_volume_encryption_key(
+			          metadata,
+			          methods[ idx ],
+			          vmk,
+			          32,
+			          out_fvek,
+			          64,
+			          out_tweak,
+			          32,
+			          &error );
+
+			metadata->full_volume_encryption_key->data_size = payload_sizes[ idx ];
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
 		/* Wrong data_size for this encryption method
 		 */
 		byte_stream_copy_from_uint16_little_endian(
@@ -4606,6 +5004,383 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_metadata_read_block function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_metadata_read_block_memory_errors(
+     void )
+{
+	int                *fail_counters[ 4 ]          = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	uint8_t            block_data[ 2048 ];
+	uint8_t            startup_key_identifier[ 16 ] = { 0 };
+	uint8_t            key_data[ 44 ]               = { 0 };
+	libbde_io_handle_t *io_handle                   = NULL;
+	libbde_metadata_t  *metadata                    = NULL;
+	libbfio_handle_t   *file_io_handle              = NULL;
+	size_t             block_size                   = 0;
+	libcerror_error_t  *error                       = NULL;
+	int                counter_index                = 0;
+	int                result                       = 0;
+	int                test_number                  = 0;
+
+	/* The keys are not decrypted when the block is read
+	 */
+	block_size = bde_test_metadata_build_block(
+	              block_data,
+	              sizeof( block_data ),
+	              2,
+	              LIBBDE_ENCRYPTION_METHOD_AES_128_XTS,
+	              startup_key_identifier,
+	              key_data,
+	              key_data,
+	              key_data,
+	              key_data,
+	              key_data,
+	              key_data,
+	              key_data,
+	              key_data,
+	              44,
+	              key_data );
+
+	result = libbde_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->version                = LIBBDE_VERSION_WINDOWS_7;
+	io_handle->first_metadata_offset  = 0;
+	io_handle->second_metadata_offset = 4096;
+	io_handle->third_metadata_offset  = 8192;
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          block_data,
+	          block_size,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 128;
+		     test_number++ )
+		{
+			result = libbde_metadata_initialize(
+			          &metadata,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_metadata_read_block(
+			          metadata,
+			          io_handle,
+			          file_io_handle,
+			          0,
+			          startup_key_identifier,
+			          16,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				result = libbde_metadata_free(
+				          &metadata,
+				          &error );
+
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			result = libbde_metadata_free(
+			          &metadata,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( metadata != NULL )
+	{
+		libbde_metadata_free(
+		 &metadata,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+/* Tests the libbde_metadata_read_entries_data function with arrays that need to grow
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_metadata_read_entries_append_errors(
+     void )
+{
+	uint8_t entries_data[ 1600 ]     = { 0 };
+	libbde_metadata_t *metadata      = NULL;
+	libcerror_error_t *error         = NULL;
+	size_t data_offset               = 0;
+	int entry_index                  = 0;
+	int not_triggered                = 0;
+	int number_of_volume_master_keys = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	/* A volume master key with properties, an external key with properties, additional volume
+	 * master keys and an entry of an unsupported type
+	 */
+	for( entry_index = 0;
+	     entry_index < 24;
+	     entry_index++ )
+	{
+		/* Nested description entries of the first volume master key and the external key
+		 */
+		data_offset = 36 + ( entry_index * 12 );
+
+		bde_test_metadata_write_entry_header(
+		 &( entries_data[ data_offset ] ),
+		 12,
+		 0x0000,
+		 LIBBDE_VALUE_TYPE_UNICODE_STRING,
+		 1 );
+
+		data_offset += 320;
+
+		bde_test_metadata_write_entry_header(
+		 &( entries_data[ data_offset ] ),
+		 12,
+		 0x0000,
+		 LIBBDE_VALUE_TYPE_UNICODE_STRING,
+		 1 );
+
+		/* Volume master keys without properties
+		 */
+		bde_test_metadata_write_entry_header(
+		 &( entries_data[ 644 + ( entry_index * 36 ) ] ),
+		 36,
+		 LIBBDE_ENTRY_TYPE_VOLUME_MASTER_KEY,
+		 LIBBDE_VALUE_TYPE_VOLUME_MASTER_KEY,
+		 1 );
+	}
+	bde_test_metadata_write_entry_header(
+	 &( entries_data[ 0 ] ),
+	 324,
+	 LIBBDE_ENTRY_TYPE_VOLUME_MASTER_KEY,
+	 LIBBDE_VALUE_TYPE_VOLUME_MASTER_KEY,
+	 1 );
+
+	bde_test_metadata_write_entry_header(
+	 &( entries_data[ 324 ] ),
+	 320,
+	 LIBBDE_ENTRY_TYPE_STARTUP_KEY,
+	 LIBBDE_VALUE_TYPE_EXTERNAL_KEY,
+	 1 );
+
+	bde_test_metadata_write_entry_header(
+	 &( entries_data[ 1508 ] ),
+	 8,
+	 0x0099,
+	 0x0000,
+	 1 );
+
+	/* Every reallocation of one of the arrays fails once
+	 */
+	for( test_number = 0;
+	     test_number < 64;
+	     test_number++ )
+	{
+		result = libbde_metadata_initialize(
+		          &metadata,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+#if defined( HAVE_BDE_TEST_MEMORY )
+		bde_test_realloc_attempts_before_fail = test_number;
+#endif
+
+		result = libbde_metadata_read_entries_data(
+		          metadata,
+		          entries_data,
+		          1516,
+		          NULL,
+		          0,
+		          &error );
+
+		not_triggered = 1;
+
+#if defined( HAVE_BDE_TEST_MEMORY )
+		not_triggered = ( bde_test_realloc_attempts_before_fail != -1 );
+
+		bde_test_realloc_attempts_before_fail = -1;
+#endif
+		if( not_triggered != 0 )
+		{
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libbde_metadata_get_number_of_volume_master_keys(
+			          metadata,
+			          &number_of_volume_master_keys,
+			          &error );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "number_of_volume_master_keys",
+			 number_of_volume_master_keys,
+			 25 );
+		}
+		else
+		{
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libbde_metadata_free(
+		          &metadata,
+		          &error );
+
+		BDE_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		if( not_triggered != 0 )
+		{
+			break;
+		}
+	}
+	BDE_TEST_ASSERT_LESS_THAN_INT(
+	 "test_number",
+	 test_number,
+	 64 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( metadata != NULL )
+	{
+		libbde_metadata_free(
+		 &metadata,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -4680,6 +5455,18 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_metadata_get_volume_master_key_by_index",
 	 bde_test_metadata_get_volume_master_key_by_index );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_metadata_read_block with memory failures",
+	 bde_test_metadata_read_block_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+	BDE_TEST_RUN(
+	 "libbde_metadata_read_entries_data append errors",
+	 bde_test_metadata_read_entries_append_errors );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 

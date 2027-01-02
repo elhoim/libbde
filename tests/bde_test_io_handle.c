@@ -40,6 +40,7 @@
 #include "../libbde/libbde_definitions.h"
 #include "../libbde/libbde_encryption_context.h"
 #include "../libbde/libbde_io_handle.h"
+#include "../libbde/libbde_libcdata.h"
 
 #if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
 
@@ -654,6 +655,309 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+/* Tests the libbde_io_handle_read_unencrypted_volume_header function with memory functions that fail
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_io_handle_read_unencrypted_volume_header_memory_errors(
+     void )
+{
+	int                         *fail_counters[ 4 ] = {
+		&bde_test_malloc_attempts_before_fail,
+		&bde_test_memcpy_attempts_before_fail,
+		&bde_test_memset_attempts_before_fail,
+		&bde_test_realloc_attempts_before_fail };
+	uint8_t                     volume_data[ 1024 ] = { 0 };
+	libbde_encryption_context_t *encryption_context = NULL;
+	libbde_io_handle_t          *io_handle          = NULL;
+	libbfio_handle_t            *file_io_handle     = NULL;
+	libcerror_error_t           *error              = NULL;
+	int                         counter_index       = 0;
+	int                         result              = 0;
+	int                         test_number         = 0;
+
+	/* An unencrypted NTFS boot sector
+	 */
+	volume_data[ 0 ]  = 0xeb;
+	volume_data[ 1 ]  = 0x52;
+	volume_data[ 2 ]  = 0x90;
+	volume_data[ 3 ]  = 'N';
+	volume_data[ 4 ]  = 'T';
+	volume_data[ 5 ]  = 'F';
+	volume_data[ 6 ]  = 'S';
+	volume_data[ 7 ]  = ' ';
+	volume_data[ 8 ]  = ' ';
+	volume_data[ 9 ]  = ' ';
+	volume_data[ 10 ] = ' ';
+	volume_data[ 12 ] = 0x02;
+	volume_data[ 13 ] = 8;
+	volume_data[ 41 ] = 0x02;
+	volume_data[ 64 ] = 1;
+	volume_data[ 68 ] = 1;
+
+	result = libbde_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->version          = LIBBDE_VERSION_WINDOWS_7;
+	io_handle->bytes_per_sector = 512;
+
+	result = libbde_encryption_context_initialize(
+	          &encryption_context,
+	          LIBBDE_ENCRYPTION_METHOD_NONE,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = bde_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          1024,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( counter_index = 0;
+	     counter_index < 4;
+	     counter_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 64;
+		     test_number++ )
+		{
+			io_handle->volume_size = 0;
+
+			*( fail_counters[ counter_index ] ) = test_number;
+
+			result = libbde_io_handle_read_unencrypted_volume_header(
+			          io_handle,
+			          file_io_handle,
+			          0,
+			          encryption_context,
+			          &error );
+
+			if( *( fail_counters[ counter_index ] ) != -1 )
+			{
+				*( fail_counters[ counter_index ] ) = -1;
+
+				/* The function succeeds without a failure
+				 */
+				BDE_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				BDE_TEST_ASSERT_IS_NULL(
+				 "error",
+				 error );
+
+				break;
+			}
+			BDE_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			BDE_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+	}
+	result = bde_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libbde_encryption_context_free(
+	          &encryption_context,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbde_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	bde_test_malloc_attempts_before_fail  = -1;
+	bde_test_memcpy_attempts_before_fail  = -1;
+	bde_test_memset_attempts_before_fail  = -1;
+	bde_test_realloc_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( encryption_context != NULL )
+	{
+		libbde_encryption_context_free(
+		 &encryption_context,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+/* Tests the libbde_io_handle functions with a missing range list
+ * Returns 1 if successful or 0 if not
+ */
+int bde_test_io_handle_missing_lists(
+     void )
+{
+	libbde_io_handle_t *io_handle                  = NULL;
+	libcdata_range_list_t *metadata_range_list     = NULL;
+	libcdata_range_list_t *unencrypted_range_list  = NULL;
+	libcerror_error_t *error                       = NULL;
+	int result                                     = 0;
+
+	result = libbde_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	metadata_range_list            = io_handle->metadata_range_list;
+	io_handle->metadata_range_list = NULL;
+
+	result = libbde_io_handle_clear(
+	          io_handle,
+	          &error );
+
+	io_handle->metadata_range_list = metadata_range_list;
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	unencrypted_range_list            = io_handle->unencrypted_range_list;
+	io_handle->unencrypted_range_list = NULL;
+
+	result = libbde_io_handle_clear(
+	          io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Freeing the IO handle fails but the other values are freed
+	 */
+	result = libbde_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	BDE_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libcdata_range_list_free(
+	          &unencrypted_range_list,
+	          NULL,
+	          &error );
+
+	BDE_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( unencrypted_range_list != NULL )
+	{
+		libcdata_range_list_free(
+		 &unencrypted_range_list,
+		 NULL,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libbde_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 /* The main program
@@ -688,6 +992,22 @@ int main(
 	BDE_TEST_RUN(
 	 "libbde_io_handle_read_unencrypted_volume_header",
 	 bde_test_io_handle_read_unencrypted_volume_header );
+
+#if defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED )
+
+	BDE_TEST_RUN(
+	 "libbde_io_handle_read_unencrypted_volume_header with memory failures",
+	 bde_test_io_handle_read_unencrypted_volume_header_memory_errors );
+
+#endif /* defined( HAVE_BDE_TEST_MEMORY ) && defined( OPTIMIZATION_DISABLED ) */
+
+#if defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT )
+
+	BDE_TEST_RUN(
+	 "libbde_io_handle with missing lists",
+	 bde_test_io_handle_missing_lists );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBBDE_DLL_IMPORT ) */
 
